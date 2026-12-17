@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7fb">
+  <title>Study Planner</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <main class="page-shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="Study Planner home">
+        <span class="brand-mark">SP</span>
+        <span>Study Planner</span>
+      </a>
+      <div class="top-actions">
+        <span class="top-note">Your personal study space</span>
+        <button id="themeToggle" class="icon-button" type="button" aria-label="Toggle theme" title="Toggle light/dark theme">☾</button>
+      </div>
+    </header>
+
+    <section id="authView" class="auth-layout">
+      <div class="welcome-panel">
+        <div class="eyebrow">PLAN · TRACK · LEARN</div>
+        <h1>Make your study time<br><span>count.</span></h1>
+        <p>A simple space to organise your plans, track your study sessions and keep your learning resources together.</p>
+        <div class="feature-pills">
+          <span>Study log</span><span>Planner</span><span>Notes</span><span>Analytics</span>
+        </div>
+      </div>
+
+      <div class="auth-card">
+        <div class="auth-heading">
+          <div class="eyebrow" id="formEyebrow">WELCOME BACK</div>
+          <h2 id="formTitle">Sign in</h2>
+          <p id="formSubtitle">Sign in to continue to your study space.</p>
+        </div>
+
+        <form id="authForm">
+          <label for="email">Email address</label>
+          <input id="email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+
+          <div class="password-label">
+            <label for="password">Password</label>
+            <button id="forgotPassword" class="text-button" type="button">Forgot password?</button>
+          </div>
+          <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" minlength="6" required>
+
+          <label id="rememberRow" class="remember-row">
+            <input id="rememberMe" type="checkbox" checked>
+            <span>Remember me</span>
+          </label>
+
+          <button id="submitButton" class="primary-button" type="submit">Sign in</button>
+          <p id="statusMessage" class="status-message" role="status" aria-live="polite"></p>
+        </form>
+
+        <div class="switch-auth">
+          <span id="switchPrompt">Don't have an account?</span>
+          <button id="switchMode" class="text-button" type="button">Create account</button>
+        </div>
+        <p class="privacy-note">Your account is personal. Keep your password private, especially on shared devices.</p>
+      </div>
+    </section>
+
+    <section id="appView" class="app-view" hidden>
+      <div class="app-welcome">
+        <div>
+          <div class="eyebrow">YOUR STUDY SPACE</div>
+          <h1>Welcome, <span id="userEmail"></span></h1>
+          <p>Your account is connected. We'll build your study dashboard next.</p>
+        </div>
+        <button id="logoutButton" class="secondary-button" type="button">Log out</button>
+      </div>
+      <div class="coming-soon-grid">
+        <article class="mini-card"><span class="mini-icon">◷</span><h3>Study Log</h3><p>Record the time you spend studying.</p></article>
+        <article class="mini-card"><span class="mini-icon">▦</span><h3>Planner</h3><p>Organise tasks and deadlines.</p></article>
+        <article class="mini-card"><span class="mini-icon">▤</span><h3>Notes</h3><p>Keep observations separate from study logs.</p></article>
+        <article class="mini-card"><span class="mini-icon">↗</span><h3>Analytics</h3><p>See your activity and progress.</p></article>
+      </div>
+      <p class="next-step-note">Login is working. The next milestone is connecting your private Firestore data.</p>
+    </section>
+
+    <footer class="footer">Study Planner <span>·</span> Built for focused learning</footer>
+  </main>
+</body>
+</html>
