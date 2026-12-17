@@ -423,17 +423,24 @@ function renderActivityHeatmap(totals) {
   const end = new Date(); end.setHours(0,0,0,0);
   const start = new Date(end); start.setMonth(start.getMonth() - months); start.setDate(start.getDate() + 1);
   const weeks = [];
-  let week = Array((start.getDay()+6)%7).fill(null);
+  // Start the first column at the selected range's first day. This keeps every
+  // column a complete, evenly aligned seven-cell stack without a ragged corner.
+  let week = [];
   for (let d = new Date(start); d <= end; d.setDate(d.getDate()+1)) {
     const day = new Date(d), key = dateKey(day), mins = totals.get(key) || 0;
     const hours = mins / 60;
     const level = mins <= 0 ? 0 : hours < 4 ? 1 : hours < 6 ? 2 : hours < 8 ? 3 : 4;
     const colors = ["#ebedf0", "#c6e48b", "#7bc96f", "#239a3b", "#196127"];
     week.push({key, mins, level, color:colors[level], label:day.toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"})});
-    if (day.getDay() === 0) { weeks.push(week); week = []; }
+    if (week.length === 7) { weeks.push(week); week = []; }
   }
   if (week.length) { while (week.length < 7) week.push(null); weeks.push(week); }
-  $("activityHeatmap").innerHTML = weeks.map(days => `<div class="heat-week">${days.map(day => day
+  const host = $("activityHeatmap");
+  const available = Math.max(220, host.parentElement?.clientWidth || host.clientWidth || 700);
+  const cell = Math.max(10, Math.min(22, Math.floor((available - (weeks.length-1)*4) / Math.max(1,weeks.length))));
+  host.style.setProperty("--heat-cell", `${cell}px`);
+  host.style.setProperty("--heat-gap", `${Math.max(2, Math.round(cell*.22))}px`);
+  host.innerHTML = weeks.map(days => `<div class="heat-week">${days.map(day => day
     ? `<button type="button" class="heat-cell level-${day.level}" data-heat-date="${day.key}" style="background-color:${day.color}!important" title="${day.label}: ${durationText(day.mins)}" aria-label="${day.label}: ${durationText(day.mins)}"></button>`
     : '<span class="heat-cell heat-blank"></span>').join("")}</div>`).join("");
 }
@@ -444,16 +451,17 @@ function renderAnalyticsActivityBars(totals) {
   const bars = [];
   if (mode === "monthly") {
     const first = new Date(now.getFullYear(), now.getMonth(), 1);
-    const count = Math.ceil(new Date(now.getFullYear(), now.getMonth()+1, 0).getDate()/7);
+    const daysInMonth = new Date(now.getFullYear(), now.getMonth()+1, 0).getDate();
+    const count = Math.ceil(daysInMonth/7);
     for (let i=0; i<count; i++) {
       const from = new Date(first); from.setDate(i*7+1);
-      const to = new Date(first); to.setDate(Math.min((i+1)*7, new Date(now.getFullYear(),now.getMonth()+1,0).getDate()));
+      const to = new Date(first); to.setDate(Math.min((i+1)*7, daysInMonth));
       let mins = 0;
       for (let d=new Date(from); d<=to && d<=now; d.setDate(d.getDate()+1)) mins += totals.get(dateKey(d)) || 0;
       bars.push({label:`W${i+1}`, detail:`Week ${i+1}`, minutes:mins});
     }
     $("activityBarsTitle").textContent = `Monthly activity · ${now.toLocaleDateString(undefined,{month:"long",year:"numeric"})}`;
-  } else {
+  } else if (mode === "yearly") {
     for (let i=11; i>=0; i--) {
       const d = new Date(now.getFullYear(), now.getMonth()-i, 1);
       const last = new Date(d.getFullYear(),d.getMonth()+1,0);
@@ -461,9 +469,20 @@ function renderAnalyticsActivityBars(totals) {
       for (let day=new Date(d); day<=last && day<=now; day.setDate(day.getDate()+1)) mins += totals.get(dateKey(day)) || 0;
       bars.push({label:d.toLocaleDateString(undefined,{month:"short"}), detail:d.toLocaleDateString(undefined,{month:"long",year:"numeric"}), minutes:mins});
     }
-    $("activityBarsTitle").textContent = "Yearly activity · past 12 months";
+    $("activityBarsTitle").textContent = "Past 12 months · monthly activity";
+  } else {
+    const years = [...totals.keys()].map(k=>Number(k.slice(0,4))).filter(Number.isFinite);
+    const firstYear = years.length ? Math.min(...years) : now.getFullYear();
+    for (let year=firstYear; year<=now.getFullYear(); year++) {
+      let mins = 0;
+      for (const [key,value] of totals) if (Number(key.slice(0,4))===year) mins += value;
+      bars.push({label:String(year), detail:String(year), minutes:mins});
+    }
+    $("activityBarsTitle").textContent = "Yearly activity · total study time by year";
   }
   const max = Math.max(60,...bars.map(b=>b.minutes));
+  const minWidth = mode === "allYears" ? 76 : mode === "yearly" ? 62 : 58;
+  $("analyticsActivityChart").style.setProperty("--bar-min-width", `${minWidth}px`);
   $("analyticsActivityChart").innerHTML = bars.map(b => {
     const height = Math.max(b.minutes ? 5 : 2, Math.round(b.minutes/max*100));
     return `<div class="day-column"><span class="bar-value">${b.minutes ? safe(durationText(b.minutes)) : ""}</span><div class="bar-track"><div class="bar-fill" style="height:${height}%" title="${safe(b.detail)}: ${safe(durationText(b.minutes))}"></div></div><span class="day-label">${safe(b.label)}</span></div>`;
