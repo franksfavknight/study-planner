@@ -145,6 +145,19 @@ function renderDashboard(total) {
   $("dashSessionCount").textContent = logs.length;
   $("dashTotalTime").textContent = durationText(total);
 
+  // Count consecutive calendar days with at least one saved study session.
+  // If there is no activity today, allow the streak to continue from yesterday.
+  const activeDates = new Set(logs.filter(x => x.date && (Number(x.durationMinutes) || 0) > 0).map(x => x.date));
+  let streak = 0;
+  const streakCursor = new Date(`${today}T00:00:00`);
+  if (!activeDates.has(today)) streakCursor.setDate(streakCursor.getDate() - 1);
+  while (activeDates.has(dateKey(streakCursor))) {
+    streak++;
+    streakCursor.setDate(streakCursor.getDate() - 1);
+  }
+  $("dashCurrentStreak").textContent = `${streak} ${streak === 1 ? "day" : "days"}`;
+  $("dashStreakCaption").textContent = streak ? "Consecutive days with study activity" : "Log a session today to start a streak";
+
   const days = [];
   for (let i = 6; i >= 0; i--) {
     const d = new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate()-i);
@@ -372,7 +385,9 @@ function renderPlannerCalendar() {
     const due=tasks.filter(p=>p.deadline===key);
     const dots=due.slice(0,4).map(p=>`<i class="calendar-dot" style="--subject-color:${subjectColor(p.subject)}"></i>`).join("");
     const today=key===localDate()?" today":"";
-    cells.push(`<button type="button" class="calendar-day${today}${due.length?' has-plans':''}" data-calendar-date="${key}" aria-label="${key}, ${due.length} deadlines"><span>${day}</span><span class="calendar-dots">${dots}</span>${due.length>4?`<small>+${due.length-4}</small>`:""}</button>`);
+    const dayColor=due.length?subjectColor(due[0].subject):"";
+    const dayStyle=due.length?` style="--day-plan-color:${dayColor}"`:"";
+    cells.push(`<button type="button" class="calendar-day${today}${due.length?' has-plans':''}"${dayStyle} data-calendar-date="${key}" aria-label="${key}, ${due.length} deadlines"><span class="calendar-day-number">${day}</span><span class="calendar-day-content">${dots}${due.length?`<small>${due.length} ${due.length===1?'plan':'plans'}</small>`:""}</span></button>`);
   }
   grid.innerHTML=cells.join("");
 }
@@ -400,7 +415,7 @@ function renderAnalytics() {
   const end=new Date();end.setHours(0,0,0,0);const start=new Date(end);start.setDate(start.getDate()-363);start.setDate(start.getDate()-((start.getDay()+6)%7));
   const weeks=[];for(let d=new Date(start);d<=end;d.setDate(d.getDate()+7)){const week=[];for(let r=0;r<7;r++){const day=new Date(d);day.setDate(day.getDate()+r);if(day>end){week.push(null);continue;}const key=dateKey(day),mins=totals.get(key)||0;const level=mins===0?0:mins<60?1:mins<120?2:mins<240?3:4;week.push({key,mins,level,label:day.toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"})});}weeks.push(week);}
   const heat=$("activityHeatmap");
-  heat.innerHTML=weeks.map((week,i)=>`<div class="heat-week">${week.map((day,r)=>day?`<button type="button" class="heat-cell level-${day.level}" data-heat-date="${day.key}" title="${day.label}: ${durationText(day.mins)}" aria-label="${day.label}: ${durationText(day.mins)}"></button>`:'<span class="heat-cell heat-blank"></span>').join("")}</div>`).join("");
+  heat.innerHTML=weeks.map((week,i)=>`<div class="heat-week">${week.map((day,r)=>day?`<button type="button" class="heat-cell heat-level level-${day.level}" data-heat-date="${day.key}" title="${day.label}: ${durationText(day.mins)}" aria-label="${day.label}: ${durationText(day.mins)}"></button>`:'<span class="heat-cell heat-blank"></span>').join("")}</div>`).join("");
   const subjects=new Map();logs.forEach(x=>{const name=(x.subject||"Unspecified").trim()||"Unspecified";subjects.set(name,(subjects.get(name)||0)+(Number(x.durationMinutes)||0));});
   const sorted=[...subjects.entries()].sort((a,b)=>b[1]-a[1]);const sum=sorted.reduce((a,x)=>a+x[1],0);
   $("analyticsSubjectBreakdown").innerHTML=sorted.length?sorted.map(([name,mins])=>`<div class="subject-row" style="${subjectStyle(name)}"><div class="subject-meta"><strong><span class="subject-dot"></span>${safe(name)}</strong><span>${safe(durationText(mins))}</span></div><div class="subject-track"><div class="subject-fill" style="width:${sum?mins/sum*100:0}%"></div></div></div>`).join(""):'<p class="muted">Log a study session to see your subject breakdown.</p>';
