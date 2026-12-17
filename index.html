@@ -12,8 +12,7 @@
   <main class="page-shell">
     <header class="topbar">
       <a class="brand" href="#" aria-label="Study Planner home">
-        <span class="brand-mark">SP</span>
-        <span>Study Planner</span>
+        <span class="brand-mark">SP</span><span>Study Planner</span>
       </a>
       <div class="top-actions">
         <span class="top-note">Your personal study space</span>
@@ -26,41 +25,27 @@
         <div class="eyebrow">PLAN · TRACK · LEARN</div>
         <h1>Make your study time<br><span>count.</span></h1>
         <p>A simple space to organise your plans, track your study sessions and keep your learning resources together.</p>
-        <div class="feature-pills">
-          <span>Study log</span><span>Planner</span><span>Notes</span><span>Analytics</span>
-        </div>
+        <div class="feature-pills"><span>Study log</span><span>Planner</span><span>Notes</span><span>Analytics</span></div>
       </div>
-
       <div class="auth-card">
         <div class="auth-heading">
           <div class="eyebrow" id="formEyebrow">WELCOME BACK</div>
           <h2 id="formTitle">Sign in</h2>
           <p id="formSubtitle">Sign in to continue to your study space.</p>
         </div>
-
         <form id="authForm">
           <label for="email">Email address</label>
           <input id="email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
-
           <div class="password-label">
             <label for="password">Password</label>
             <button id="forgotPassword" class="text-button" type="button">Forgot password?</button>
           </div>
           <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" minlength="6" required>
-
-          <label id="rememberRow" class="remember-row">
-            <input id="rememberMe" type="checkbox" checked>
-            <span>Remember me</span>
-          </label>
-
+          <label id="rememberRow" class="remember-row"><input id="rememberMe" type="checkbox" checked><span>Remember me</span></label>
           <button id="submitButton" class="primary-button" type="submit">Sign in</button>
           <p id="statusMessage" class="status-message" role="status" aria-live="polite"></p>
         </form>
-
-        <div class="switch-auth">
-          <span id="switchPrompt">Don't have an account?</span>
-          <button id="switchMode" class="text-button" type="button">Create account</button>
-        </div>
+        <div class="switch-auth"><span id="switchPrompt">Don't have an account?</span><button id="switchMode" class="text-button" type="button">Create account</button></div>
         <p class="privacy-note">Your account is personal. Keep your password private, especially on shared devices.</p>
       </div>
     </section>
@@ -70,19 +55,59 @@
         <div>
           <div class="eyebrow">YOUR STUDY SPACE</div>
           <h1>Welcome, <span id="userEmail"></span></h1>
-          <p>Your account is connected. We'll build your study dashboard next.</p>
+          <p>Build consistency, one study session at a time.</p>
+          <p id="databaseStatus" class="database-status">Connecting to your private database…</p>
         </div>
         <button id="logoutButton" class="secondary-button" type="button">Log out</button>
       </div>
-      <div class="coming-soon-grid">
-        <article class="mini-card"><span class="mini-icon">◷</span><h3>Study Log</h3><p>Record the time you spend studying.</p></article>
-        <article class="mini-card"><span class="mini-icon">▦</span><h3>Planner</h3><p>Organise tasks and deadlines.</p></article>
-        <article class="mini-card"><span class="mini-icon">▤</span><h3>Notes</h3><p>Keep observations separate from study logs.</p></article>
-        <article class="mini-card"><span class="mini-icon">↗</span><h3>Analytics</h3><p>See your activity and progress.</p></article>
-      </div>
-      <p class="next-step-note">Login is working. The next milestone is connecting your private Firestore data.</p>
-    </section>
 
+      <section class="study-section">
+        <div class="section-heading">
+          <div><div class="eyebrow">TRACK YOUR WORK</div><h2>Study Log</h2><p>Record study time manually or use the timer.</p></div>
+          <div class="summary-pills">
+            <div class="summary-pill"><span id="sessionCount">0</span><small>Sessions</small></div>
+            <div class="summary-pill"><span id="totalStudyTime">0m</span><small>Total time</small></div>
+          </div>
+        </div>
+
+        <div class="study-grid">
+          <div class="panel timer-panel">
+            <div class="panel-heading"><div><span class="panel-kicker">FOCUS SESSION</span><h3>Study timer</h3></div><span class="timer-dot"></span></div>
+            <div id="timerDisplay" class="timer-display" aria-live="off">00:00:00</div>
+            <p id="timerState" class="timer-state">Ready when you are</p>
+            <div class="timer-controls">
+              <button id="startTimerButton" class="primary-button" type="button">Start</button>
+              <button id="pauseTimerButton" class="secondary-button" type="button" hidden>Pause</button>
+              <button id="stopTimerButton" class="secondary-button" type="button" disabled>Stop</button>
+            </div>
+            <p class="timer-hint">When you stop, the elapsed time is placed in the entry form for you to review and save.</p>
+          </div>
+
+          <div class="panel form-panel">
+            <div class="panel-heading"><div><span class="panel-kicker">MANUAL ENTRY · TIMER SAVE</span><h3 id="logFormTitle">Add a study session</h3></div></div>
+            <form id="logForm" class="study-form">
+              <div class="field-row">
+                <div class="field"><label for="studyDate">Date</label><input id="studyDate" type="date" required></div>
+                <div class="field"><label for="subject">Subject</label><input id="subject" type="text" maxlength="80" placeholder="e.g. Geotechnical Engineering" required></div>
+              </div>
+              <div class="field"><label for="topic">Topic <span>(optional)</span></label><input id="topic" type="text" maxlength="120" placeholder="e.g. Consolidation"></div>
+              <div class="field-row duration-row">
+                <div class="field"><label for="durationHours">Hours</label><input id="durationHours" type="number" min="0" max="24" step="1" value="1" required></div>
+                <div class="field"><label for="durationMinutes">Minutes</label><input id="durationMinutes" type="number" min="0" max="59" step="1" value="0" required></div>
+                <div class="field"><label for="studyType">Study type</label><select id="studyType"><option value="">Select type</option><option>Lectures</option><option>Problem-solving</option><option>Revision</option><option>Reading</option><option>Mock test</option><option>Other</option></select></div>
+              </div>
+              <div class="form-actions"><button id="saveLogButton" class="primary-button" type="submit">Save session</button><button id="cancelEditButton" class="secondary-button" type="button" hidden>Cancel edit</button></div>
+              <p id="logStatus" class="log-status" role="status" aria-live="polite"></p>
+            </form>
+          </div>
+        </div>
+
+        <div class="panel history-panel">
+          <div class="panel-heading"><div><span class="panel-kicker">YOUR RECORDS</span><h3>Study history</h3></div><span class="history-note">Synced to your account</span></div>
+          <div id="studyLogList" class="study-log-list"><div class="empty-state"><h3>Loading your study history…</h3></div></div>
+        </div>
+      </section>
+    </section>
     <footer class="footer">Study Planner <span>·</span> Built for focused learning</footer>
   </main>
 </body>
