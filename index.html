@@ -135,6 +135,11 @@ textarea{width:100%;min-height:100px;resize:vertical;border:1px solid var(--line
           <input id="noteSearch" placeholder="Search notes…" aria-label="Search notes">
           <div id="noteList" class="note-list"><div class="empty"><p class="muted">Your notes will appear here.</p></div></div>
         </section>
+        <section id="noteViewPage" class="card document-editor-page" hidden>
+          <div class="document-editor-heading"><div><p class="eyebrow">NOTE PREVIEW</p><h3 id="noteViewTitle">Note</h3><p id="noteViewMeta" class="muted small"></p></div><div class="note-card-actions"><button id="editViewedNoteButton" class="primary" type="button">Edit Note</button><button id="backFromNoteViewButton" class="secondary" type="button">Back to Notes</button></div></div>
+          <div id="noteViewTags" class="note-tags"></div>
+          <article id="noteViewContent" class="rich-editor note-view-content"></article>
+        </section>
         <section id="noteEditorPage" class="card document-editor-page" hidden>
           <div class="document-editor-heading"><div><p class="eyebrow">PRIVATE NOTE</p><h3 id="noteEditorHeading">Create a note</h3></div><button id="backToNotesButton" class="secondary" type="button">Back to Notes</button></div>
           <label for="noteTitle">Title</label><input id="noteTitle" maxlength="140" placeholder="Enter a note title" required>

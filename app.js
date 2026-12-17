@@ -586,8 +586,19 @@ document.querySelectorAll(".rich-toolbar").forEach(toolbar => {
 });
 
 // Notes: each document is private to its ownerUid.
-function showNotesList() { $("notesListPage").hidden = false; $("noteEditorPage").hidden = true; }
-function showNoteEditor() { $("notesListPage").hidden = true; $("noteEditorPage").hidden = false; $("noteTitle").focus(); }
+let viewedNoteId = null;
+function showNotesList() { $("notesListPage").hidden = false; $("noteEditorPage").hidden = true; $("noteViewPage").hidden = true; }
+function showNoteEditor() { $("notesListPage").hidden = true; $("noteViewPage").hidden = true; $("noteEditorPage").hidden = false; $("noteTitle").focus(); }
+function showNoteView(note) {
+  viewedNoteId = note.id;
+  $("notesListPage").hidden = true; $("noteEditorPage").hidden = true; $("noteViewPage").hidden = false;
+  $("noteViewTitle").textContent = note.title || "Untitled note";
+  const date = note.updatedAt?.seconds ? new Date(note.updatedAt.seconds * 1000).toLocaleString() : "Saved note";
+  $("noteViewMeta").textContent = `${note.subject || "Uncategorised"} · ${date}`;
+  $("noteViewTags").innerHTML = (note.tags || []).map(t => `<span class="note-tag">${safe(t)}</span>`).join("");
+  const html = note.contentHtml ? sanitizeRichHTML(note.contentHtml) : `<p>${safe(note.content || "").replace(/\n/g, "<br>")}</p>`;
+  $("noteViewContent").innerHTML = html || '<p class="muted">This note is empty.</p>';
+}
 function clearNoteEditor() {
   editingNoteId = null;
   $("noteTitle").value = ""; $("noteSubject").value = ""; $("noteTags").value = ""; $("noteContent").innerHTML = "";
@@ -600,7 +611,7 @@ function renderNotes() {
   $("noteCount").textContent = `${notes.length} ${notes.length === 1 ? "note" : "notes"}`;
   $("noteList").innerHTML = filtered.length ? filtered.map(n => {
     const preview = n.contentHtml ? plainTextFromHTML(n.contentHtml) : (n.content || "");
-    return `<article class="note-card"><div class="note-card-head"><div><h4>${safe(n.title || "Untitled note")}</h4><div class="card-meta"><span class="subject-dot" style="${subjectStyle(n.subject)}"></span>${safe(n.subject || "Uncategorised")} · ${safe(n.updatedAt?.seconds ? new Date(n.updatedAt.seconds*1000).toLocaleDateString() : "Saved")}</div></div><div class="note-card-actions"><button type="button" data-note-edit="${safe(n.id)}">Open</button><button type="button" class="danger" data-note-delete="${safe(n.id)}">Delete</button></div></div><p class="note-preview">${safe(preview).slice(0,350)}</p>${(n.tags || []).length ? `<div class="note-tags">${n.tags.map(t => `<span class="note-tag">${safe(t)}</span>`).join("")}</div>` : ""}</article>`;
+    return `<article class="note-card"><div class="note-card-head"><div><h4>${safe(n.title || "Untitled note")}</h4><div class="card-meta"><span class="subject-dot" style="${subjectStyle(n.subject)}"></span>${safe(n.subject || "Uncategorised")} · ${safe(n.updatedAt?.seconds ? new Date(n.updatedAt.seconds*1000).toLocaleDateString() : "Saved")}</div></div><div class="note-card-actions"><button type="button" data-note-view="${safe(n.id)}">View</button><button type="button" data-note-edit="${safe(n.id)}">Edit</button><button type="button" class="danger" data-note-delete="${safe(n.id)}">Delete</button></div></div><p class="note-preview">${safe(preview).slice(0,350)}</p>${(n.tags || []).length ? `<div class="note-tags">${n.tags.map(t => `<span class="note-tag">${safe(t)}</span>`).join("")}</div>` : ""}</article>`;
   }).join("") : '<div class="empty"><p class="muted">No notes found. Create a new note to get started.</p></div>';
 }
 function listenToNotes(user) {
@@ -631,7 +642,8 @@ $("saveNoteButton").addEventListener("click", async () => {
   finally { $("saveNoteButton").disabled = false; }
 });
 $("noteList").addEventListener("click", async event => {
-  const edit = event.target.closest("[data-note-edit]"), del = event.target.closest("[data-note-delete]");
+  const view = event.target.closest("[data-note-view]"), edit = event.target.closest("[data-note-edit]"), del = event.target.closest("[data-note-delete]");
+  if (view) { const n = notes.find(x => x.id === view.dataset.noteView); if (n) showNoteView(n); }
   if (edit) {
     const n = notes.find(x => x.id === edit.dataset.noteEdit); if (!n) return;
     editingNoteId = n.id; $("noteTitle").value = n.title || ""; $("noteSubject").value = n.subject || "";
@@ -645,6 +657,15 @@ $("noteList").addEventListener("click", async event => {
     try { await deleteDoc(doc(db, "notes", n.id)); }
     catch (err) { message("noteStatus", `Could not delete note (${err.code || err.message}).`, "error"); }
   }
+});
+
+$("backFromNoteViewButton").addEventListener("click", showNotesList);
+$("editViewedNoteButton").addEventListener("click", () => {
+  const n = notes.find(x => x.id === viewedNoteId); if (!n) return showNotesList();
+  editingNoteId = n.id; $("noteTitle").value = n.title || ""; $("noteSubject").value = n.subject || "";
+  $("noteTags").value = (n.tags || []).join(", ");
+  $("noteContent").innerHTML = n.contentHtml ? sanitizeRichHTML(n.contentHtml) : `<p>${safe(n.content || "").replace(/\n/g, "<br>")}</p>`;
+  $("noteEditorHeading").textContent = "Edit note"; $("saveNoteButton").textContent = "Update Note"; showNoteEditor();
 });
 
 // Resources: one shared document at /sharedResources/main.
@@ -664,7 +685,12 @@ function listenToResources() {
     sharedResourceHTML = data.contentHtml || data.content || "<h2>Welcome to the Study Resources Library</h2><p>The shared study document is ready for its owner to add resources.</p>";
     if (!editingSharedResources) $("sharedResourcesContent").innerHTML = sanitizeRichHTML(sharedResourceHTML);
     setResourceEditMode(editingSharedResources);
-  }, err => { console.error("Shared resources listener:", err); message("resourceStatus", `Could not load shared resources (${err.code || err.message}). Check the sharedResources Firestore rule.`, "error"); });
+  }, err => {
+    console.error("Shared resources listener:", err);
+    const uidMismatch = currentUser?.uid !== RESOURCES_OWNER_UID;
+    const detail = uidMismatch ? ` Signed-in account UID does not match the configured owner UID (${RESOURCES_OWNER_UID}).` : " Your account matches the configured owner, so publish the latest Firestore rules from firestore.rules in Firebase Console > Firestore Database > Rules.";
+    message("resourceStatus", `Could not load shared resources (${err.code || err.message}).${detail}`, "error");
+  });
 }
 $("editResourcesButton").addEventListener("click", () => {
   if (currentUser?.uid !== RESOURCES_OWNER_UID) return;
