@@ -13,12 +13,12 @@ import {
 
 // Firebase web configuration for Study Planner.
 const firebaseConfig = {
-  apiKey: "AIzaSyBR4jKkh5hxI7GUVhWi3CyF_sJJZNPQf6bo",
+  apiKey: "AIzaSyBR4jKkh5hxI7GUVhWi3CyF_sJZNPQf6bo",
   authDomain: "study-planner-86519.firebaseapp.com",
   projectId: "study-planner-86519",
   storageBucket: "study-planner-86519.firebasestorage.app",
   messagingSenderId: "1018465591088",
-  appId: "1:101846559108:web:6a9225fe8bac0b024972f5",
+  appId: "1:1018465591088:web:6a9225fe8bac0b024972f5",
   measurementId: "G-RJTCPQ2K6C"
 };
 
