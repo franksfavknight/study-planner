@@ -14,6 +14,9 @@
 
 /* Dashboard and primary navigation */
 .main-nav{display:flex;gap:8px;border-bottom:1px solid var(--line);margin:4px 0 24px;padding-bottom:12px}.nav-link{border:0;background:transparent;color:var(--muted);font:700 13px "DM Sans",sans-serif;padding:9px 15px;border-radius:9px;cursor:pointer}.nav-link.active{background:var(--soft);color:var(--blue)}.dashboard-heading,.panel-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}.dashboard-heading{margin:0 0 18px}.dashboard-heading h2{font:800 27px Manrope;margin:3px 0}.dashboard-heading p{margin:3px 0}.dashboard-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin-bottom:15px}.dash-stat{padding:18px 20px}.dash-stat span,.dash-stat small{display:block;color:var(--muted);font-size:11px}.dash-stat strong{display:block;color:var(--blue);font:800 clamp(20px,2.4vw,27px) Manrope;margin:9px 0 3px;overflow-wrap:anywhere}.dashboard-grid{display:grid;grid-template-columns:1.3fr 1fr;gap:15px}.dash-panel{padding:21px;margin-bottom:15px}.panel-heading{margin-bottom:16px}.panel-heading h3{margin:3px 0;font-size:17px}.weekly-chart{height:190px;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;align-items:end;padding-top:5px}.day-column{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:7px;min-width:0}.bar-value{height:16px;font-size:9px;color:var(--muted);white-space:nowrap}.bar-track{height:125px;width:min(27px,75%);background:var(--bg);border-radius:7px 7px 3px 3px;display:flex;align-items:flex-end;overflow:hidden}.bar-fill{width:100%;background:var(--blue);border-radius:7px 7px 3px 3px;min-height:2px}.day-label{font-size:10px;color:var(--muted)}.subject-breakdown{display:flex;flex-direction:column;gap:15px}.subject-row{min-width:0}.subject-meta{display:flex;justify-content:space-between;gap:10px;font-size:11px;margin-bottom:6px}.subject-meta strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.subject-meta span{color:var(--muted);white-space:nowrap}.subject-track{height:7px;background:var(--bg);border-radius:10px;overflow:hidden}.subject-fill{height:100%;background:var(--blue);border-radius:10px}.recent-row{display:grid;grid-template-columns:100px minmax(0,1fr) 65px;align-items:center;gap:12px;border-top:1px solid var(--line);padding:12px 0;font-size:12px}.recent-row>div{display:flex;flex-direction:column;gap:3px;min-width:0}.recent-row small{color:var(--muted)}
+.subject-fill{background:var(--subject-color,var(--blue))}.subject-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--subject-color,var(--blue));margin-right:7px;flex:none}.subject-chip{display:inline-flex;align-items:center;gap:6px;font-size:10px;color:var(--muted)}
+.planner-toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}.planner-toolbar select{width:auto;min-width:150px;margin:0}.planner-layout{display:grid;grid-template-columns:minmax(260px,.85fr) minmax(0,1.5fr);gap:16px}.planner-form .form-grid{grid-template-columns:1fr 1fr}.task-list{display:flex;flex-direction:column;gap:10px}.task-card{border:1px solid var(--line);border-left:4px solid var(--task-color,var(--blue));border-radius:11px;padding:14px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:11px;align-items:start;background:var(--surface)}.task-card.completed{opacity:.68}.task-card.completed .task-title{text-decoration:line-through}.task-check{width:17px;height:17px;margin:3px 0 0;accent-color:var(--blue)}.task-title{font-weight:700;font-size:13px;overflow-wrap:anywhere}.task-meta{font-size:11px;color:var(--muted);margin-top:4px;display:flex;gap:8px;flex-wrap:wrap}.task-actions{display:flex;gap:5px}.task-date-group{font-size:11px;font-weight:800;color:var(--muted);letter-spacing:.7px;margin:14px 0 7px}.planner-counts{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.planner-count{padding:7px 11px;border:1px solid var(--line);border-radius:9px;font-size:11px;color:var(--muted)}
+@media(max-width:760px){.planner-layout{grid-template-columns:1fr}.planner-form .form-grid{grid-template-columns:1fr 1fr}}
 @media(max-width:760px){.dashboard-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-grid{grid-template-columns:1fr}.dashboard-heading{align-items:flex-start;flex-direction:column}.recent-row{grid-template-columns:75px minmax(0,1fr) 55px}}
 @media(max-width:520px){.dash-panel{padding:16px}.dash-stat{padding:14px}.weekly-chart{gap:5px}.bar-track{width:22px}.recent-row{grid-template-columns:68px minmax(0,1fr) 48px;gap:7px}.main-nav{margin-bottom:17px}}
 
@@ -59,6 +62,7 @@
       <nav class="main-nav" aria-label="Main navigation">
         <button class="nav-link active" data-view="dashboard" type="button">Dashboard</button>
         <button class="nav-link" data-view="studyLog" type="button">Study Log</button>
+        <button class="nav-link" data-view="planner" type="button">Planner</button>
       </nav>
 
       <section id="dashboardView" class="dashboard-view">
@@ -74,6 +78,27 @@
           <section class="card dash-panel"><div class="panel-heading"><div><p class="eyebrow">WHERE YOUR TIME GOES</p><h3>Subject breakdown</h3></div></div><div id="subjectBreakdown" class="subject-breakdown"><p class="muted">Your subject summary will appear here.</p></div></section>
         </div>
         <section class="card dash-panel recent-panel"><div class="panel-heading"><div><p class="eyebrow">PICK UP WHERE YOU LEFT OFF</p><h3>Recent sessions</h3></div><button class="link-btn" data-go="studyLog" type="button">View study log</button></div><div id="recentSessions"><p class="muted">Your recent sessions will appear here.</p></div></section>
+      </section>
+
+      <section id="plannerView" hidden>
+        <div class="section-title"><div><p class="eyebrow">PLAN YOUR STUDY TIME</p><h2>Planner</h2><p class="muted">Organise upcoming study tasks and keep track of what you complete.</p></div></div>
+        <div class="planner-counts"><span class="planner-count" id="plannerOpenCount">0 open tasks</span><span class="planner-count" id="plannerDoneCount">0 completed</span><span class="planner-count" id="plannerOverdueCount">0 overdue</span></div>
+        <div class="planner-layout">
+          <section class="card planner-form"><p class="eyebrow">TASK DETAILS</p><h3 id="taskFormTitle">Add a study task</h3>
+            <form id="taskForm"><div class="form-grid">
+              <div class="wide"><label for="taskTitle">Task</label><input id="taskTitle" maxlength="120" placeholder="e.g. Revise consolidation" required></div>
+              <div><label for="taskSubject">Subject</label><input id="taskSubject" maxlength="80" placeholder="e.g. Geotechnical" required></div>
+              <div><label for="taskTopic">Topic (optional)</label><input id="taskTopic" maxlength="100" placeholder="e.g. Oedometer test"></div>
+              <div><label for="taskDate">Date</label><input id="taskDate" type="date" required></div>
+              <div><label for="taskTime">Start time (optional)</label><input id="taskTime" type="time"></div>
+              <div class="wide"><label for="taskDuration">Estimated duration (minutes)</label><input id="taskDuration" type="number" min="1" max="1440" value="60" required></div>
+            </div><div class="actions"><button id="saveTaskButton" class="primary" type="submit">Add task</button><button id="cancelTaskEdit" class="secondary" type="button" hidden>Cancel</button></div><p id="taskStatus" class="status" role="status"></p></form>
+          </section>
+          <section class="card"><div class="panel-heading"><div><p class="eyebrow">YOUR SCHEDULE</p><h3>Study tasks</h3></div></div>
+            <div class="planner-toolbar"><select id="taskFilter" aria-label="Filter tasks"><option value="all">All tasks</option><option value="upcoming">Upcoming</option><option value="overdue">Overdue</option><option value="completed">Completed</option></select><select id="taskSubjectFilter" aria-label="Filter by subject"><option value="all">All subjects</option></select></div>
+            <div id="taskList" class="task-list"><div class="empty"><p class="muted">Your planned tasks will appear here.</p></div></div>
+          </section>
+        </div>
       </section>
 
       <section id="studyLogView" hidden>

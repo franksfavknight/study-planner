@@ -28,6 +28,9 @@ let mode = "login";
 let currentUser = null;
 let stopListening = null;
 let logs = [];
+let tasks = [];
+let stopTaskListening = null;
+let editingTaskId = null;
 let editingId = null;
 let running = false;
 let startedAt = 0;
@@ -112,6 +115,21 @@ function formatDate(value) {
   if (!value) return "—";
   return new Date(`${value}T00:00:00`).toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"});
 }
+// Stable subject palette: the same subject always receives the same colour.
+const SUBJECT_PALETTE = ["#3975D7", "#16A085", "#E69A36", "#9565C5", "#D65D78", "#2799B5", "#7B9B3A", "#C16B35", "#6875C8", "#B05A9B"];
+function subjectColor(subject) {
+  const value = String(subject || "Unspecified").trim().toLowerCase();
+  let hash = 0;
+  for (let i = 0; i < value.length; i++) hash = ((hash * 31) + value.charCodeAt(i)) | 0;
+  return SUBJECT_PALETTE[Math.abs(hash) % SUBJECT_PALETTE.length];
+}
+function subjectStyle(subject) { return `--subject-color:${subjectColor(subject)}`; }
+function formatTaskDate(value) {
+  if (!value) return "No date";
+  const d = new Date(`${value}T00:00:00`);
+  return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short",year:"numeric"});
+}
+
 function renderDashboard(total) {
   const today = localDate();
   const start = new Date();
@@ -143,10 +161,10 @@ function renderDashboard(total) {
   logs.forEach(x => { const name = (x.subject || "Unspecified").trim() || "Unspecified"; subjects.set(name,(subjects.get(name)||0)+(Number(x.durationMinutes)||0)); });
   const subjectRows = [...subjects.entries()].sort((a,b)=>b[1]-a[1]).slice(0,6);
   const subjectTotal = subjectRows.reduce((sum,x)=>sum+x[1],0);
-  $("subjectBreakdown").innerHTML = subjectRows.length ? subjectRows.map(([name,minutes]) => `<div class="subject-row"><div class="subject-meta"><strong>${safe(name)}</strong><span>${safe(durationText(minutes))}</span></div><div class="subject-track"><div class="subject-fill" style="width:${subjectTotal ? Math.round(minutes/subjectTotal*100) : 0}%"></div></div></div>`).join("") : '<p class="muted">Log a study session to see your subject breakdown.</p>';
+  $("subjectBreakdown").innerHTML = subjectRows.length ? subjectRows.map(([name,minutes]) => `<div class="subject-row" style="${subjectStyle(name)}"><div class="subject-meta"><strong><span class="subject-dot"></span>${safe(name)}</strong><span>${safe(durationText(minutes))}</span></div><div class="subject-track"><div class="subject-fill" style="width:${subjectTotal ? Math.round(minutes/subjectTotal*100) : 0}%"></div></div></div>`).join("") : '<p class="muted">Log a study session to see your subject breakdown.</p>';
 
   const recent = [...logs].sort((a,b)=>(b.date||"").localeCompare(a.date||"")).slice(0,5);
-  $("recentSessions").innerHTML = recent.length ? recent.map(x=>`<div class="recent-row"><span class="muted">${safe(formatDate(x.date))}</span><div><strong>${safe(x.subject||"Study session")}</strong><small>${safe(x.topic||x.studyType||"Study session")}</small></div><strong>${safe(durationText(Number(x.durationMinutes)||0))}</strong></div>`).join("") : '<div class="empty"><strong>No study sessions yet</strong><p class="muted">Your saved sessions will show up here.</p></div>';
+  $("recentSessions").innerHTML = recent.length ? recent.map(x=>`<div class="recent-row"><span class="muted">${safe(formatDate(x.date))}</span><div><strong style="${subjectStyle(x.subject)}"><span class="subject-dot"></span>${safe(x.subject||"Study session")}</strong><small>${safe(x.topic||x.studyType||"Study session")}</small></div><strong>${safe(durationText(Number(x.durationMinutes)||0))}</strong></div>`).join("") : '<div class="empty"><strong>No study sessions yet</strong><p class="muted">Your saved sessions will show up here.</p></div>';
   $("dashboardUpdated").textContent = "Live · synced with your study log";
 }
 function renderLogs() {
@@ -162,7 +180,7 @@ function renderLogs() {
   $("studyLogList").innerHTML = sorted.map(x => `
     <article class="log-row">
       <span class="muted">${safe(formatDate(x.date))}</span>
-      <div class="log-info"><strong>${safe(x.subject || "Study session")}</strong><small>${safe(x.topic || x.studyType || "Study session")}</small></div>
+      <div class="log-info"><strong style="${subjectStyle(x.subject)}"><span class="subject-dot"></span>${safe(x.subject || "Study session")}</strong><small>${safe(x.topic || x.studyType || "Study session")}</small></div>
       <strong>${safe(durationText(Number(x.durationMinutes) || 0))}</strong>
       <div class="row-actions"><button class="link-btn" data-edit="${safe(x.id)}" type="button">Edit</button><button class="link-btn danger" data-delete="${safe(x.id)}" type="button">Delete</button></div>
     </article>`).join("");
@@ -183,6 +201,7 @@ function resetForm() {
   editingId = null;
   $("logForm").reset();
   $("studyDate").value = localDate();
+$("taskDate").value = localDate();
   $("durationHours").value = "1";
   $("durationMinutes").value = "0";
   $("logFormTitle").textContent = "Add a study session";
@@ -270,6 +289,7 @@ $("stopTimerButton").addEventListener("click",() => {
   elapsedMs = 0; showTimer();
   $("timerState").textContent = "Stopped — review and save below";
   $("studyDate").value = localDate();
+$("taskDate").value = localDate();
   $("durationHours").value = Math.floor(totalMinutes/60);
   $("durationMinutes").value = totalMinutes%60;
   updateTimerButtons();
@@ -278,11 +298,127 @@ $("stopTimerButton").addEventListener("click",() => {
   message("logStatus",`Timer captured ${durationText(totalMinutes)}. Enter a subject and save.`,"success");
 });
 
+function resetTaskForm() {
+  editingTaskId = null;
+  $("taskForm").reset();
+  $("taskDate").value = localDate();
+  $("taskDuration").value = "60";
+  $("taskFormTitle").textContent = "Add a study task";
+  $("saveTaskButton").textContent = "Add task";
+  $("cancelTaskEdit").hidden = true;
+}
+function renderTasks() {
+  const today = localDate();
+  const open = tasks.filter(t => !t.completed);
+  const done = tasks.filter(t => t.completed);
+  const overdue = open.filter(t => t.date && t.date < today);
+  $("plannerOpenCount").textContent = `${open.length} open tasks`;
+  $("plannerDoneCount").textContent = `${done.length} completed`;
+  $("plannerOverdueCount").textContent = `${overdue.length} overdue`;
+  const subjects = [...new Set(tasks.map(t => (t.subject || "Unspecified").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+  const subjectFilter = $("taskSubjectFilter");
+  const selectedSubject = subjectFilter.value || "all";
+  subjectFilter.innerHTML = '<option value="all">All subjects</option>' + subjects.map(s=>`<option value="${safe(s)}">${safe(s)}</option>`).join("");
+  subjectFilter.value = subjects.includes(selectedSubject) ? selectedSubject : "all";
+  const filter = $("taskFilter").value;
+  let shown = [...tasks];
+  if (filter === "upcoming") shown = shown.filter(t=>!t.completed && (t.date || "") >= today);
+  if (filter === "overdue") shown = shown.filter(t=>!t.completed && (t.date || "") < today);
+  if (filter === "completed") shown = shown.filter(t=>t.completed);
+  if (subjectFilter.value !== "all") shown = shown.filter(t=>(t.subject || "Unspecified").trim() === subjectFilter.value);
+  shown.sort((a,b)=>(a.date||"").localeCompare(b.date||"") || (a.startTime||"").localeCompare(b.startTime||""));
+  if (!shown.length) {
+    $("taskList").innerHTML = '<div class="empty"><strong>No tasks in this view</strong><p class="muted">Add a task or change the filters.</p></div>';
+    return;
+  }
+  $("taskList").innerHTML = shown.map(t => {
+    const meta = [formatTaskDate(t.date), t.startTime || "No start time", `${Number(t.estimatedMinutes)||0} min`, t.topic || ""].filter(Boolean).join(" · ");
+    return `<article class="task-card ${t.completed ? "completed" : ""}" style="--task-color:${subjectColor(t.subject)}">
+      <input class="task-check" type="checkbox" data-task-complete="${safe(t.id)}" ${t.completed ? "checked" : ""} aria-label="Mark task complete">
+      <div><div class="task-title">${safe(t.title)}</div><div class="task-meta"><span class="subject-chip"><span class="subject-dot" style="--subject-color:${subjectColor(t.subject)}"></span>${safe(t.subject || "Unspecified")}</span><span>${safe(meta)}</span></div></div>
+      <div class="task-actions"><button class="link-btn" type="button" data-task-edit="${safe(t.id)}">Edit</button><button class="link-btn danger" type="button" data-task-delete="${safe(t.id)}">Delete</button></div>
+    </article>`;
+  }).join("");
+}
+function listenToTasks(user) {
+  if (stopTaskListening) stopTaskListening();
+  const q = query(collection(db,"tasks"),where("ownerUid","==",user.uid));
+  stopTaskListening = onSnapshot(q, snap => {
+    tasks = snap.docs.map(d=>({id:d.id,...d.data()}));
+    renderTasks();
+    message("taskStatus","Planner synced.","success");
+  }, err => {
+    console.error("Firestore tasks listener:",err);
+    message("taskStatus",`Could not load planner tasks (${err.code || err.message}). Check Firestore rules.`);
+  });
+}
+$("taskForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!currentUser) return message("taskStatus","Please sign in first.");
+  const title = $("taskTitle").value.trim();
+  const subject = $("taskSubject").value.trim();
+  const date = $("taskDate").value;
+  const estimatedMinutes = Number($("taskDuration").value);
+  if (!title || !subject || !date || !Number.isInteger(estimatedMinutes) || estimatedMinutes < 1 || estimatedMinutes > 1440)
+    return message("taskStatus","Enter a task, subject, date and duration between 1 and 1440 minutes.");
+  const data = {ownerUid:currentUser.uid,title,subject,topic:$("taskTopic").value.trim(),date,startTime:$("taskTime").value,estimatedMinutes,updatedAt:serverTimestamp()};
+  $("saveTaskButton").disabled = true;
+  try {
+    if (editingTaskId) await updateDoc(doc(db,"tasks",editingTaskId),data);
+    else await addDoc(collection(db,"tasks"),{...data,completed:false,createdAt:serverTimestamp()});
+    message("taskStatus",editingTaskId ? "Task updated." : "Task added to your planner.","success");
+    resetTaskForm();
+  } catch(error) {
+    console.error("Saving planner task:",error);
+    message("taskStatus",`Could not save task (${error.code || error.message}). Check Firestore rules.`);
+  } finally { $("saveTaskButton").disabled = false; }
+});
+$("cancelTaskEdit").addEventListener("click",resetTaskForm);
+$("taskFilter").addEventListener("change",renderTasks);
+$("taskSubjectFilter").addEventListener("change",renderTasks);
+$("taskList").addEventListener("click",async event => {
+  const edit = event.target.closest("[data-task-edit]");
+  const del = event.target.closest("[data-task-delete]");
+  if (edit) {
+    const task = tasks.find(t=>t.id===edit.dataset.taskEdit);
+    if (!task) return;
+    editingTaskId = task.id;
+    $("taskTitle").value = task.title || "";
+    $("taskSubject").value = task.subject || "";
+    $("taskTopic").value = task.topic || "";
+    $("taskDate").value = task.date || localDate();
+    $("taskTime").value = task.startTime || "";
+    $("taskDuration").value = task.estimatedMinutes || 60;
+    $("taskFormTitle").textContent = "Edit study task";
+    $("saveTaskButton").textContent = "Update task";
+    $("cancelTaskEdit").hidden = false;
+    $("taskForm").scrollIntoView({behavior:"smooth",block:"center"});
+  }
+  if (del) {
+    const task = tasks.find(t=>t.id===del.dataset.taskDelete);
+    if (!task || !confirm(`Delete task: ${task.title}?`)) return;
+    try { await deleteDoc(doc(db,"tasks",task.id)); }
+    catch(error) { message("taskStatus",`Delete failed (${error.code || error.message}).`); }
+  }
+});
+$("taskList").addEventListener("change",async event => {
+  const checkbox = event.target.closest("[data-task-complete]");
+  if (!checkbox || !currentUser) return;
+  const task = tasks.find(t=>t.id===checkbox.dataset.taskComplete);
+  if (!task) return;
+  checkbox.disabled = true;
+  try { await updateDoc(doc(db,"tasks",task.id),{completed:checkbox.checked,updatedAt:serverTimestamp()}); }
+  catch(error) { checkbox.checked = !checkbox.checked; message("taskStatus",`Could not update task (${error.code || error.message}).`); }
+  finally { checkbox.disabled = false; }
+});
+
 function showView(view) {
-  const dashboard = view === "dashboard";
-  $("dashboardView").hidden = !dashboard;
-  $("studyLogView").hidden = dashboard;
+  ["dashboard", "studyLog", "planner"].forEach(name => {
+    const section = $(`${name}View`);
+    if (section) section.hidden = name !== view;
+  });
   document.querySelectorAll("[data-view]").forEach(button => button.classList.toggle("active", button.dataset.view === view));
+  if (view === "planner") renderTasks();
 }
 document.querySelectorAll("[data-view], [data-go]").forEach(button => button.addEventListener("click", () => showView(button.dataset.view || button.dataset.go)));
 
@@ -301,7 +437,7 @@ onAuthStateChanged(auth,async user => {
   currentUser = user;
   if (!user) {
     if (stopListening) stopListening();
-    stopListening = null; logs = [];
+    stopListening = null; if (stopTaskListening) stopTaskListening(); stopTaskListening = null; logs = []; tasks = [];
     $("appView").hidden = true; $("authView").hidden = false;
     return;
   }
@@ -314,6 +450,7 @@ onAuthStateChanged(auth,async user => {
     $("databaseStatus").textContent = "Your private database is connected.";
     $("databaseStatus").className = "status success";
     listenToLogs(user);
+    listenToTasks(user);
   } catch(error) {
     console.error("Firestore profile:",error);
     $("databaseStatus").textContent = `Database connection failed (${error.code || error.message}).`;
@@ -321,4 +458,5 @@ onAuthStateChanged(auth,async user => {
   }
 });
 $("studyDate").value = localDate();
+$("taskDate").value = localDate();
 setMode("login");
