@@ -10,6 +10,13 @@ import {
   onAuthStateChanged,
   signOut
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {
+  getFirestore,
+  doc,
+  getDoc,
+  setDoc,
+  serverTimestamp
+} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 // Firebase web configuration for Study Planner.
 const firebaseConfig = {
@@ -24,6 +31,7 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
+const db = getFirestore(app);
 
 const authView = document.querySelector("#authView");
 const appView = document.querySelector("#appView");
@@ -43,6 +51,21 @@ const switchMode = document.querySelector("#switchMode");
 const userEmail = document.querySelector("#userEmail");
 const logoutButton = document.querySelector("#logoutButton");
 const themeToggle = document.querySelector("#themeToggle");
+
+// Firestore connection status is added dynamically so the existing HTML layout
+// does not need to be changed for this first database test.
+const databaseStatus = document.createElement("p");
+databaseStatus.setAttribute("role", "status");
+databaseStatus.style.cssText = [
+  "margin: 14px 0 0",
+  "font-size: 0.9rem",
+  "color: var(--muted, #667085)"
+].join(";");
+databaseStatus.textContent = "Database connection will be checked after sign-in.";
+
+if (appView) {
+  appView.appendChild(databaseStatus);
+}
 
 let mode = "login";
 
@@ -148,11 +171,43 @@ logoutButton.addEventListener("click", async () => {
   }
 });
 
-onAuthStateChanged(auth, (user) => {
+async function ensureUserProfile(user) {
+  const profileRef = doc(db, "users", user.uid);
+  const profileSnapshot = await getDoc(profileRef);
+
+  const profileData = {
+    uid: user.uid,
+    email: user.email || "",
+    lastLoginAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  };
+
+  // Set createdAt only when this is the user's first profile document.
+  if (!profileSnapshot.exists()) {
+    profileData.createdAt = serverTimestamp();
+  }
+
+  await setDoc(profileRef, profileData, { merge: true });
+}
+
+onAuthStateChanged(auth, async (user) => {
   if (user) {
     authView.hidden = true;
     appView.hidden = false;
     userEmail.textContent = user.email || "Student";
+    databaseStatus.textContent = "Connecting to your private database…";
+
+    try {
+      await ensureUserProfile(user);
+      databaseStatus.textContent = "Your private database is connected.";
+      databaseStatus.style.color = "#16803c";
+      console.info("Firestore profile connection successful.");
+    } catch (error) {
+      databaseStatus.textContent =
+        "Your login works, but the database connection needs attention. Please check the browser console.";
+      databaseStatus.style.color = "#b42318";
+      console.error("Firestore profile error:", error);
+    }
   } else {
     appView.hidden = true;
     authView.hidden = false;
