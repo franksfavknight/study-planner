@@ -30,6 +30,12 @@ let stopListening = null;
 let logs = [];
 let tasks = [];
 let stopTaskListening = null;
+let stopNoteListening = null;
+let stopResourceListening = null;
+let notes = [];
+let resources = [];
+let editingNoteId = null;
+let editingResourceId = null;
 let editingTaskId = null;
 let editingId = null;
 let running = false;
@@ -448,7 +454,11 @@ function renderAnalytics() {
       const day = new Date(d); day.setDate(day.getDate()+r);
       if (day > end) { week.push(null); continue; }
       const key = dateKey(day), mins = totals.get(key) || 0;
-      const level = mins <= 0 ? 0 : mins < 60 ? 1 : mins < 120 ? 2 : mins < 240 ? 3 : 4;
+      // Heatmap thresholds are based on total study hours logged per day:
+      // 0 h = grey; >0 to <4 h = light green; 4 to <6 h = green;
+      // 6 to <8 h = dark green; 8+ h = darkest green.
+      const hours = mins / 60;
+      const level = mins <= 0 ? 0 : hours < 4 ? 1 : hours < 6 ? 2 : hours < 8 ? 3 : 4;
       const colors = ["#ebedf0", "#c6e48b", "#7bc96f", "#239a3b", "#196127"];
       week.push({key, mins, level, color:colors[level], label:day.toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"})});
     }
@@ -511,8 +521,84 @@ $("planList").addEventListener("change",async e=>{
   finally{box.disabled=false;}
 });
 
+
+// ---------------- Notes & Resources ----------------
+function refreshSubjectFilter(selectId, items) {
+  const el = $(selectId); if (!el) return;
+  const previous = el.value || "all";
+  const subjects = [...new Set(items.map(x => (x.subject || "").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+  el.innerHTML = '<option value="all">All subjects</option>' + subjects.map(s=>`<option value="${safe(s)}">${safe(s)}</option>`).join("");
+  el.value = subjects.includes(previous) ? previous : "all";
+}
+function resetNoteForm() {
+  editingNoteId=null; $("noteForm").reset(); $("noteFormTitle").textContent="Create a note"; $("saveNoteButton").textContent="Save note"; $("cancelNoteEdit").hidden=true;
+}
+function resetResourceForm() {
+  editingResourceId=null; $("resourceForm").reset(); $("resourceFormTitle").textContent="Save a resource"; $("saveResourceButton").textContent="Save resource"; $("cancelResourceEdit").hidden=true;
+}
+function renderNotes() {
+  refreshSubjectFilter("noteSubjectFilter",notes);
+  const search=$("noteSearch").value.trim().toLowerCase(), subject=$("noteSubjectFilter").value;
+  const filtered=notes.filter(n=>(subject==="all"||(n.subject||"")===subject)&&[n.title,n.subject,n.content,(n.tags||[]).join(" ")].join(" ").toLowerCase().includes(search)).sort((a,b)=>(b.updatedAt?.seconds||0)-(a.updatedAt?.seconds||0));
+  $("noteCount").textContent=`${notes.length} ${notes.length===1?"note":"notes"}`;
+  $("noteList").innerHTML=filtered.length?filtered.map(n=>`<article class="note-card"><div class="note-card-head"><div><h4>${safe(n.title)}</h4><div class="card-meta"><span class="subject-dot" style="${subjectStyle(n.subject)}"></span>${safe(n.subject||"Uncategorised")} · ${safe(n.updatedAt?.seconds?new Date(n.updatedAt.seconds*1000).toLocaleDateString():"Saved")}</div></div><div class="note-card-actions"><button type="button" data-note-edit="${n.id}">Edit</button><button type="button" class="danger" data-note-delete="${n.id}">Delete</button></div></div><p class="note-preview">${safe(n.content)}</p>${(n.tags||[]).length?`<div class="note-tags">${n.tags.map(t=>`<span class="note-tag">${safe(t)}</span>`).join("")}</div>`:""}</article>`).join(""):'<div class="empty"><p class="muted">No matching notes yet. Create your first note using the form.</p></div>';
+}
+function renderResources() {
+  refreshSubjectFilter("resourceSubjectFilter",resources);
+  const search=$("resourceSearch").value.trim().toLowerCase(), subject=$("resourceSubjectFilter").value;
+  const filtered=resources.filter(r=>(subject==="all"||(r.subject||"")===subject)&&[r.title,r.subject,r.type,r.description,r.url].join(" ").toLowerCase().includes(search)).sort((a,b)=>(b.updatedAt?.seconds||0)-(a.updatedAt?.seconds||0));
+  $("resourceCount").textContent=`${resources.length} ${resources.length===1?"resource":"resources"}`;
+  $("resourceList").innerHTML=filtered.length?filtered.map(r=>`<article class="resource-card"><div class="resource-card-head"><div><h4>${safe(r.title)}</h4><div class="card-meta"><span class="subject-dot" style="${subjectStyle(r.subject)}"></span>${safe(r.subject||"Uncategorised")} · <span class="resource-type">${safe(r.type||"Other")}</span></div></div><div class="resource-card-actions"><button type="button" data-resource-edit="${r.id}">Edit</button><button type="button" class="danger" data-resource-delete="${r.id}">Delete</button></div></div>${r.description?`<p>${safe(r.description)}</p>`:""}<a class="resource-url" href="${safe(r.url)}" target="_blank" rel="noopener noreferrer">Open resource ↗</a></article>`).join(""):'<div class="empty"><p class="muted">No matching resources yet. Save a useful link using the form.</p></div>';
+}
+function listenToNotes(user) {
+  if(stopNoteListening)stopNoteListening();
+  const q=query(collection(db,"notes"),where("ownerUid","==",user.uid));
+  stopNoteListening=onSnapshot(q,snap=>{notes=snap.docs.map(d=>({id:d.id,...d.data()}));renderNotes();},err=>{console.error("Notes listener:",err);message("noteStatus",`Could not load notes (${err.code||err.message}). Check Firestore rules.`);});
+}
+function listenToResources(user) {
+  if(stopResourceListening)stopResourceListening();
+  const q=query(collection(db,"resources"),where("ownerUid","==",user.uid));
+  stopResourceListening=onSnapshot(q,snap=>{resources=snap.docs.map(d=>({id:d.id,...d.data()}));renderResources();},err=>{console.error("Resources listener:",err);message("resourceStatus",`Could not load resources (${err.code||err.message}). Check Firestore rules.`);});
+}
+$("noteForm").addEventListener("submit",async e=>{
+  e.preventDefault();if(!currentUser)return;
+  const title=$("noteTitle").value.trim(),subject=$("noteSubject").value.trim(),content=$("noteContent").value.trim();
+  if(!title||!subject||!content)return message("noteStatus","Please complete the title, subject and note.");
+  const tags=$("noteTags").value.split(",").map(x=>x.trim()).filter(Boolean).slice(0,12);
+  const data={ownerUid:currentUser.uid,title,subject,content,tags,updatedAt:serverTimestamp()};
+  $("saveNoteButton").disabled=true;
+  try{if(editingNoteId)await updateDoc(doc(db,"notes",editingNoteId),data);else await addDoc(collection(db,"notes"),{...data,createdAt:serverTimestamp()});message("noteStatus",editingNoteId?"Note updated.":"Note saved.","success");resetNoteForm();}
+  catch(err){console.error(err);message("noteStatus",`Could not save note (${err.code||err.message}).`);}
+  finally{$("saveNoteButton").disabled=false;}
+});
+$("noteList").addEventListener("click",async e=>{
+  const edit=e.target.closest("[data-note-edit]"),del=e.target.closest("[data-note-delete]");
+  if(edit){const n=notes.find(x=>x.id===edit.dataset.noteEdit);if(!n)return;editingNoteId=n.id;$("noteTitle").value=n.title||"";$("noteSubject").value=n.subject||"";$("noteTags").value=(n.tags||[]).join(", ");$("noteContent").value=n.content||"";$("noteFormTitle").textContent="Edit note";$("saveNoteButton").textContent="Update note";$("cancelNoteEdit").hidden=false;$("noteForm").scrollIntoView({behavior:"smooth",block:"center"});}
+  if(del){const n=notes.find(x=>x.id===del.dataset.noteDelete);if(!n||!confirm(`Delete note: ${n.title}?`))return;try{await deleteDoc(doc(db,"notes",n.id));}catch(err){message("noteStatus",`Could not delete note (${err.code||err.message}).`);}}
+});
+$("cancelNoteEdit").addEventListener("click",resetNoteForm);
+$("noteSearch").addEventListener("input",renderNotes);$("noteSubjectFilter").addEventListener("change",renderNotes);
+$("resourceForm").addEventListener("submit",async e=>{
+  e.preventDefault();if(!currentUser)return;
+  const title=$("resourceTitle").value.trim(),subject=$("resourceSubject").value.trim(),url=$("resourceUrl").value.trim();
+  if(!title||!subject||!url)return message("resourceStatus","Please complete the title, subject and URL.");
+  try{const parsed=new URL(url);if(!["http:","https:"].includes(parsed.protocol))throw new Error("Only http and https links are supported.");}catch(_){return message("resourceStatus","Enter a valid link beginning with https:// or http://.");}
+  const data={ownerUid:currentUser.uid,title,subject,type:$("resourceType").value,url,description:$("resourceDescription").value.trim(),updatedAt:serverTimestamp()};
+  $("saveResourceButton").disabled=true;
+  try{if(editingResourceId)await updateDoc(doc(db,"resources",editingResourceId),data);else await addDoc(collection(db,"resources"),{...data,createdAt:serverTimestamp()});message("resourceStatus",editingResourceId?"Resource updated.":"Resource saved.","success");resetResourceForm();}
+  catch(err){console.error(err);message("resourceStatus",`Could not save resource (${err.code||err.message}).`);}
+  finally{$("saveResourceButton").disabled=false;}
+});
+$("resourceList").addEventListener("click",async e=>{
+  const edit=e.target.closest("[data-resource-edit]"),del=e.target.closest("[data-resource-delete]");
+  if(edit){const r=resources.find(x=>x.id===edit.dataset.resourceEdit);if(!r)return;editingResourceId=r.id;$("resourceTitle").value=r.title||"";$("resourceSubject").value=r.subject||"";$("resourceType").value=r.type||"Other";$("resourceUrl").value=r.url||"";$("resourceDescription").value=r.description||"";$("resourceFormTitle").textContent="Edit resource";$("saveResourceButton").textContent="Update resource";$("cancelResourceEdit").hidden=false;$("resourceForm").scrollIntoView({behavior:"smooth",block:"center"});}
+  if(del){const r=resources.find(x=>x.id===del.dataset.resourceDelete);if(!r||!confirm(`Delete resource: ${r.title}?`))return;try{await deleteDoc(doc(db,"resources",r.id));}catch(err){message("resourceStatus",`Could not delete resource (${err.code||err.message}).`);}}
+});
+$("cancelResourceEdit").addEventListener("click",resetResourceForm);
+$("resourceSearch").addEventListener("input",renderResources);$("resourceSubjectFilter").addEventListener("change",renderResources);
+
 function showView(view) {
-  ["dashboard", "studyLog", "planner", "analytics"].forEach(name => {
+  ["dashboard", "studyLog", "planner", "analytics", "notes", "resources"].forEach(name => {
     const section = $(`${name}View`);
     if (section) section.hidden = name !== view;
   });
@@ -537,7 +623,7 @@ onAuthStateChanged(auth,async user => {
   currentUser = user;
   if (!user) {
     if (stopListening) stopListening();
-    stopListening = null; if (stopTaskListening) stopTaskListening(); stopTaskListening = null; logs = []; tasks = [];
+    stopListening = null; if (stopTaskListening) stopTaskListening(); stopTaskListening = null; if(stopNoteListening)stopNoteListening(); stopNoteListening=null; if(stopResourceListening)stopResourceListening(); stopResourceListening=null; logs = []; tasks = []; notes=[]; resources=[];
     $("appView").hidden = true; $("authView").hidden = false;
     return;
   }
@@ -551,6 +637,8 @@ onAuthStateChanged(auth,async user => {
     $("databaseStatus").className = "status success";
     listenToLogs(user);
     listenToTasks(user);
+    listenToNotes(user);
+    listenToResources(user);
   } catch(error) {
     console.error("Firestore profile:",error);
     $("databaseStatus").textContent = `Database connection failed (${error.code || error.message}).`;
