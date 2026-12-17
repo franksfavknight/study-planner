@@ -43,6 +43,27 @@
         <button id="logoutButton" class="secondary" type="button">Log out</button>
       </div>
 
+      <nav class="main-nav" aria-label="Main navigation">
+        <button class="nav-link active" data-view="dashboard" type="button">Dashboard</button>
+        <button class="nav-link" data-view="studyLog" type="button">Study Log</button>
+      </nav>
+
+      <section id="dashboardView" class="dashboard-view">
+        <div class="dashboard-heading"><div><p class="eyebrow">YOUR PROGRESS AT A GLANCE</p><h2>Dashboard</h2><p class="muted">A live overview of your study activity.</p></div><span id="dashboardUpdated" class="muted small">Updating with your records</span></div>
+        <div class="dashboard-stats">
+          <article class="card dash-stat"><span>Today</span><strong id="todayTime">0m</strong><small>Study time</small></article>
+          <article class="card dash-stat"><span>This week</span><strong id="weekTime">0m</strong><small>Study time</small></article>
+          <article class="card dash-stat"><span>All sessions</span><strong id="dashSessionCount">0</strong><small>Sessions recorded</small></article>
+          <article class="card dash-stat"><span>Total study time</span><strong id="dashTotalTime">0m</strong><small>Across all records</small></article>
+        </div>
+        <div class="dashboard-grid">
+          <section class="card dash-panel"><div class="panel-heading"><div><p class="eyebrow">LAST 7 DAYS</p><h3>Weekly activity</h3></div><span class="muted small">Hours studied</span></div><div id="weeklyChart" class="weekly-chart" aria-label="Study time over the last seven days"></div></section>
+          <section class="card dash-panel"><div class="panel-heading"><div><p class="eyebrow">WHERE YOUR TIME GOES</p><h3>Subject breakdown</h3></div></div><div id="subjectBreakdown" class="subject-breakdown"><p class="muted">Your subject summary will appear here.</p></div></section>
+        </div>
+        <section class="card dash-panel recent-panel"><div class="panel-heading"><div><p class="eyebrow">PICK UP WHERE YOU LEFT OFF</p><h3>Recent sessions</h3></div><button class="link-btn" data-go="studyLog" type="button">View study log</button></div><div id="recentSessions"><p class="muted">Your recent sessions will appear here.</p></div></section>
+      </section>
+
+      <section id="studyLogView" hidden>
       <div class="section-title">
         <div><p class="eyebrow">TRACK YOUR WORK</p><h2>Study Log</h2><p class="muted">Record sessions manually or use the timer.</p></div>
         <div class="stats"><div class="stat"><strong id="sessionCount">0</strong><span>Sessions</span></div><div class="stat"><strong id="totalStudyTime">0m</strong><span>Total time</span></div></div>
@@ -81,6 +102,7 @@
       <section class="card history">
         <div class="history-head"><div><p class="eyebrow">YOUR RECORDS</p><h3>Study history</h3></div><span class="muted small">Synced to your account</span></div>
         <div id="studyLogList"><p class="muted">Loading study history…</p></div>
+      </section>
       </section>
     </section>
     <footer>Study Planner · Built for focused learning</footer>

@@ -112,8 +112,46 @@ function formatDate(value) {
   if (!value) return "—";
   return new Date(`${value}T00:00:00`).toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"});
 }
+function renderDashboard(total) {
+  const today = localDate();
+  const start = new Date();
+  start.setHours(0,0,0,0);
+  start.setDate(start.getDate() - 6);
+  const weekStart = `${start.getFullYear()}-${String(start.getMonth()+1).padStart(2,"0")}-${String(start.getDate()).padStart(2,"0")}`;
+  const minutesFor = items => items.reduce((sum, x) => sum + Math.max(0, Number(x.durationMinutes) || 0), 0);
+  const todayMinutes = minutesFor(logs.filter(x => x.date === today));
+  const weekLogs = logs.filter(x => x.date >= weekStart && x.date <= today);
+  const weekMinutes = minutesFor(weekLogs);
+  $("todayTime").textContent = durationText(todayMinutes);
+  $("weekTime").textContent = durationText(weekMinutes);
+  $("dashSessionCount").textContent = logs.length;
+  $("dashTotalTime").textContent = durationText(total);
+
+  const days = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate()-i);
+    const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+    days.push({key,label:d.toLocaleDateString(undefined,{weekday:"short"}),minutes:minutesFor(logs.filter(x=>x.date===key))});
+  }
+  const max = Math.max(60, ...days.map(d=>d.minutes));
+  $("weeklyChart").innerHTML = days.map(d => {
+    const height = Math.max(d.minutes ? 5 : 2, Math.round(d.minutes/max*100));
+    return `<div class="day-column"><span class="bar-value">${d.minutes ? safe(durationText(d.minutes)) : ""}</span><div class="bar-track"><div class="bar-fill" style="height:${height}%" title="${safe(d.label)}: ${safe(durationText(d.minutes))}"></div></div><span class="day-label">${safe(d.label)}</span></div>`;
+  }).join("");
+
+  const subjects = new Map();
+  logs.forEach(x => { const name = (x.subject || "Unspecified").trim() || "Unspecified"; subjects.set(name,(subjects.get(name)||0)+(Number(x.durationMinutes)||0)); });
+  const subjectRows = [...subjects.entries()].sort((a,b)=>b[1]-a[1]).slice(0,6);
+  const subjectTotal = subjectRows.reduce((sum,x)=>sum+x[1],0);
+  $("subjectBreakdown").innerHTML = subjectRows.length ? subjectRows.map(([name,minutes]) => `<div class="subject-row"><div class="subject-meta"><strong>${safe(name)}</strong><span>${safe(durationText(minutes))}</span></div><div class="subject-track"><div class="subject-fill" style="width:${subjectTotal ? Math.round(minutes/subjectTotal*100) : 0}%"></div></div></div>`).join("") : '<p class="muted">Log a study session to see your subject breakdown.</p>';
+
+  const recent = [...logs].sort((a,b)=>(b.date||"").localeCompare(a.date||"")).slice(0,5);
+  $("recentSessions").innerHTML = recent.length ? recent.map(x=>`<div class="recent-row"><span class="muted">${safe(formatDate(x.date))}</span><div><strong>${safe(x.subject||"Study session")}</strong><small>${safe(x.topic||x.studyType||"Study session")}</small></div><strong>${safe(durationText(Number(x.durationMinutes)||0))}</strong></div>`).join("") : '<div class="empty"><strong>No study sessions yet</strong><p class="muted">Your saved sessions will show up here.</p></div>';
+  $("dashboardUpdated").textContent = "Live · synced with your study log";
+}
 function renderLogs() {
   const total = logs.reduce((sum, x) => sum + Number(x.durationMinutes || 0), 0);
+  renderDashboard(total);
   $("sessionCount").textContent = logs.length;
   $("totalStudyTime").textContent = durationText(total);
   const sorted = [...logs].sort((a,b) => (b.date || "").localeCompare(a.date || ""));
@@ -240,6 +278,14 @@ $("stopTimerButton").addEventListener("click",() => {
   message("logStatus",`Timer captured ${durationText(totalMinutes)}. Enter a subject and save.`,"success");
 });
 
+function showView(view) {
+  const dashboard = view === "dashboard";
+  $("dashboardView").hidden = !dashboard;
+  $("studyLogView").hidden = dashboard;
+  document.querySelectorAll("[data-view]").forEach(button => button.classList.toggle("active", button.dataset.view === view));
+}
+document.querySelectorAll("[data-view], [data-go]").forEach(button => button.addEventListener("click", () => showView(button.dataset.view || button.dataset.go)));
+
 function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
   $("themeToggle").textContent = theme === "dark" ? "☀" : "☾";
@@ -260,6 +306,7 @@ onAuthStateChanged(auth,async user => {
     return;
   }
   $("authView").hidden = true; $("appView").hidden = false;
+  showView("dashboard");
   $("userEmail").textContent = user.email || "Student";
   $("databaseStatus").textContent = "Connecting to your private database…";
   try {
