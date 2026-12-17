@@ -522,80 +522,171 @@ $("planList").addEventListener("change",async e=>{
 });
 
 
-// ---------------- Notes & Resources ----------------
-function refreshSubjectFilter(selectId, items) {
-  const el = $(selectId); if (!el) return;
-  const previous = el.value || "all";
-  const subjects = [...new Set(items.map(x => (x.subject || "").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
-  el.innerHTML = '<option value="all">All subjects</option>' + subjects.map(s=>`<option value="${safe(s)}">${safe(s)}</option>`).join("");
-  el.value = subjects.includes(previous) ? previous : "all";
+// ---------------- Private Notes + Shared Resources ----------------
+const RESOURCES_OWNER_UID = "Lf6ThTeQzvfDlgSs5sfqgTejOQy2";
+const sharedResourcesRef = doc(db, "sharedResources", "main");
+let sharedResourceHTML = "";
+let editingSharedResources = false;
+
+function sanitizeRichHTML(input) {
+  const parsed = new DOMParser().parseFromString(String(input || ""), "text/html");
+  const allowed = new Set(["P", "BR", "B", "STRONG", "I", "EM", "U", "H2", "H3", "UL", "OL", "LI", "A", "BLOCKQUOTE"]);
+  const cleanNode = node => {
+    [...node.childNodes].forEach(child => {
+      if (child.nodeType === Node.COMMENT_NODE) { child.remove(); return; }
+      if (child.nodeType !== Node.ELEMENT_NODE) return;
+      if (!allowed.has(child.tagName)) {
+        cleanNode(child);
+        child.replaceWith(...child.childNodes);
+        return;
+      }
+      const href = child.tagName === "A" ? child.getAttribute("href") : null;
+      [...child.attributes].forEach(a => child.removeAttribute(a.name));
+      if (child.tagName === "A" && href) {
+        try {
+          const u = new URL(href, location.href);
+          if (u.protocol === "https:" || u.protocol === "http:") {
+            child.setAttribute("href", u.href);
+            child.setAttribute("target", "_blank");
+            child.setAttribute("rel", "noopener noreferrer");
+          }
+        } catch (_) {}
+      }
+      cleanNode(child);
+    });
+  };
+  cleanNode(parsed.body);
+  return parsed.body.innerHTML;
 }
-function resetNoteForm() {
-  editingNoteId=null; $("noteForm").reset(); $("noteFormTitle").textContent="Create a note"; $("saveNoteButton").textContent="Save note"; $("cancelNoteEdit").hidden=true;
+function plainTextFromHTML(html) {
+  const d = new DOMParser().parseFromString(String(html || ""), "text/html");
+  return (d.body.textContent || "").trim();
 }
-function resetResourceForm() {
-  editingResourceId=null; $("resourceForm").reset(); $("resourceFormTitle").textContent="Save a resource"; $("saveResourceButton").textContent="Save resource"; $("cancelResourceEdit").hidden=true;
+function editorCommand(editorId, command, value = null) {
+  const editor = $(editorId);
+  if (!editor || editor.contentEditable !== "true") return;
+  editor.focus();
+  if (command === "createLink") {
+    const raw = prompt("Enter a link beginning with https:// or http://");
+    if (!raw) return;
+    try {
+      const url = new URL(raw.trim());
+      if (!['https:', 'http:'].includes(url.protocol)) throw new Error("Unsupported protocol");
+      document.execCommand("createLink", false, url.href);
+    } catch (_) { alert("Please enter a valid HTTP or HTTPS link."); }
+    return;
+  }
+  document.execCommand(command, false, value);
+}
+document.querySelectorAll(".rich-toolbar").forEach(toolbar => {
+  toolbar.addEventListener("click", event => {
+    const button = event.target.closest("[data-command]");
+    if (button) editorCommand(toolbar.dataset.editor, button.dataset.command, button.dataset.value || null);
+  });
+});
+
+// Notes: each document is private to its ownerUid.
+function showNotesList() { $("notesListPage").hidden = false; $("noteEditorPage").hidden = true; }
+function showNoteEditor() { $("notesListPage").hidden = true; $("noteEditorPage").hidden = false; $("noteTitle").focus(); }
+function clearNoteEditor() {
+  editingNoteId = null;
+  $("noteTitle").value = ""; $("noteSubject").value = ""; $("noteTags").value = ""; $("noteContent").innerHTML = "";
+  $("noteEditorHeading").textContent = "Create a note"; $("saveNoteButton").textContent = "Save Note";
 }
 function renderNotes() {
-  refreshSubjectFilter("noteSubjectFilter",notes);
-  const search=$("noteSearch").value.trim().toLowerCase(), subject=$("noteSubjectFilter").value;
-  const filtered=notes.filter(n=>(subject==="all"||(n.subject||"")===subject)&&[n.title,n.subject,n.content,(n.tags||[]).join(" ")].join(" ").toLowerCase().includes(search)).sort((a,b)=>(b.updatedAt?.seconds||0)-(a.updatedAt?.seconds||0));
-  $("noteCount").textContent=`${notes.length} ${notes.length===1?"note":"notes"}`;
-  $("noteList").innerHTML=filtered.length?filtered.map(n=>`<article class="note-card"><div class="note-card-head"><div><h4>${safe(n.title)}</h4><div class="card-meta"><span class="subject-dot" style="${subjectStyle(n.subject)}"></span>${safe(n.subject||"Uncategorised")} · ${safe(n.updatedAt?.seconds?new Date(n.updatedAt.seconds*1000).toLocaleDateString():"Saved")}</div></div><div class="note-card-actions"><button type="button" data-note-edit="${n.id}">Edit</button><button type="button" class="danger" data-note-delete="${n.id}">Delete</button></div></div><p class="note-preview">${safe(n.content)}</p>${(n.tags||[]).length?`<div class="note-tags">${n.tags.map(t=>`<span class="note-tag">${safe(t)}</span>`).join("")}</div>`:""}</article>`).join(""):'<div class="empty"><p class="muted">No matching notes yet. Create your first note using the form.</p></div>';
-}
-function renderResources() {
-  refreshSubjectFilter("resourceSubjectFilter",resources);
-  const search=$("resourceSearch").value.trim().toLowerCase(), subject=$("resourceSubjectFilter").value;
-  const filtered=resources.filter(r=>(subject==="all"||(r.subject||"")===subject)&&[r.title,r.subject,r.type,r.description,r.url].join(" ").toLowerCase().includes(search)).sort((a,b)=>(b.updatedAt?.seconds||0)-(a.updatedAt?.seconds||0));
-  $("resourceCount").textContent=`${resources.length} ${resources.length===1?"resource":"resources"}`;
-  $("resourceList").innerHTML=filtered.length?filtered.map(r=>`<article class="resource-card"><div class="resource-card-head"><div><h4>${safe(r.title)}</h4><div class="card-meta"><span class="subject-dot" style="${subjectStyle(r.subject)}"></span>${safe(r.subject||"Uncategorised")} · <span class="resource-type">${safe(r.type||"Other")}</span></div></div><div class="resource-card-actions"><button type="button" data-resource-edit="${r.id}">Edit</button><button type="button" class="danger" data-resource-delete="${r.id}">Delete</button></div></div>${r.description?`<p>${safe(r.description)}</p>`:""}<a class="resource-url" href="${safe(r.url)}" target="_blank" rel="noopener noreferrer">Open resource ↗</a></article>`).join(""):'<div class="empty"><p class="muted">No matching resources yet. Save a useful link using the form.</p></div>';
+  const search = $("noteSearch").value.trim().toLowerCase();
+  const filtered = notes.filter(n => [n.title, n.subject, n.content, n.contentHtml, ...(n.tags || [])].join(" ").toLowerCase().includes(search))
+    .sort((a,b) => (b.updatedAt?.seconds || 0) - (a.updatedAt?.seconds || 0));
+  $("noteCount").textContent = `${notes.length} ${notes.length === 1 ? "note" : "notes"}`;
+  $("noteList").innerHTML = filtered.length ? filtered.map(n => {
+    const preview = n.contentHtml ? plainTextFromHTML(n.contentHtml) : (n.content || "");
+    return `<article class="note-card"><div class="note-card-head"><div><h4>${safe(n.title || "Untitled note")}</h4><div class="card-meta"><span class="subject-dot" style="${subjectStyle(n.subject)}"></span>${safe(n.subject || "Uncategorised")} · ${safe(n.updatedAt?.seconds ? new Date(n.updatedAt.seconds*1000).toLocaleDateString() : "Saved")}</div></div><div class="note-card-actions"><button type="button" data-note-edit="${safe(n.id)}">Open</button><button type="button" class="danger" data-note-delete="${safe(n.id)}">Delete</button></div></div><p class="note-preview">${safe(preview).slice(0,350)}</p>${(n.tags || []).length ? `<div class="note-tags">${n.tags.map(t => `<span class="note-tag">${safe(t)}</span>`).join("")}</div>` : ""}</article>`;
+  }).join("") : '<div class="empty"><p class="muted">No notes found. Create a new note to get started.</p></div>';
 }
 function listenToNotes(user) {
-  if(stopNoteListening)stopNoteListening();
-  const q=query(collection(db,"notes"),where("ownerUid","==",user.uid));
-  stopNoteListening=onSnapshot(q,snap=>{notes=snap.docs.map(d=>({id:d.id,...d.data()}));renderNotes();},err=>{console.error("Notes listener:",err);message("noteStatus",`Could not load notes (${err.code||err.message}). Check Firestore rules.`);});
+  if (stopNoteListening) stopNoteListening();
+  const q = query(collection(db, "notes"), where("ownerUid", "==", user.uid));
+  stopNoteListening = onSnapshot(q, snap => {
+    notes = snap.docs.map(d => ({ id: d.id, ...d.data() })); renderNotes();
+  }, err => { console.error("Notes listener:", err); message("noteStatus", `Could not load notes (${err.code || err.message}). Check Firestore rules.`, "error"); });
 }
-function listenToResources(user) {
-  if(stopResourceListening)stopResourceListening();
-  const q=query(collection(db,"resources"),where("ownerUid","==",user.uid));
-  stopResourceListening=onSnapshot(q,snap=>{resources=snap.docs.map(d=>({id:d.id,...d.data()}));renderResources();},err=>{console.error("Resources listener:",err);message("resourceStatus",`Could not load resources (${err.code||err.message}). Check Firestore rules.`);});
+$("newNoteButton").addEventListener("click", () => { clearNoteEditor(); showNoteEditor(); });
+$("backToNotesButton").addEventListener("click", () => { clearNoteEditor(); showNotesList(); });
+$("cancelNoteButton").addEventListener("click", () => { clearNoteEditor(); showNotesList(); });
+$("noteSearch").addEventListener("input", renderNotes);
+$("saveNoteButton").addEventListener("click", async () => {
+  if (!currentUser) return;
+  const title = $("noteTitle").value.trim(), subject = $("noteSubject").value.trim();
+  const contentHtml = sanitizeRichHTML($("noteContent").innerHTML);
+  const content = plainTextFromHTML(contentHtml);
+  if (!title || !subject || !content) return message("noteStatus", "Please enter a title, subject and note content.", "error");
+  const tags = $("noteTags").value.split(",").map(x => x.trim()).filter(Boolean).slice(0, 12);
+  const data = { ownerUid: currentUser.uid, title, subject, tags, content, contentHtml, updatedAt: serverTimestamp() };
+  $("saveNoteButton").disabled = true;
+  try {
+    if (editingNoteId) await updateDoc(doc(db, "notes", editingNoteId), data);
+    else await addDoc(collection(db, "notes"), { ...data, createdAt: serverTimestamp() });
+    message("noteStatus", "Note saved successfully.", "success"); clearNoteEditor(); showNotesList();
+  } catch (err) { console.error(err); message("noteStatus", `Could not save note (${err.code || err.message}).`, "error"); }
+  finally { $("saveNoteButton").disabled = false; }
+});
+$("noteList").addEventListener("click", async event => {
+  const edit = event.target.closest("[data-note-edit]"), del = event.target.closest("[data-note-delete]");
+  if (edit) {
+    const n = notes.find(x => x.id === edit.dataset.noteEdit); if (!n) return;
+    editingNoteId = n.id; $("noteTitle").value = n.title || ""; $("noteSubject").value = n.subject || "";
+    $("noteTags").value = (n.tags || []).join(", ");
+    // Legacy plain-text notes remain editable after the rich-text upgrade.
+    $("noteContent").innerHTML = n.contentHtml ? sanitizeRichHTML(n.contentHtml) : `<p>${safe(n.content || "").replace(/\n/g, "<br>")}</p>`;
+    $("noteEditorHeading").textContent = "Edit note"; $("saveNoteButton").textContent = "Update Note"; showNoteEditor();
+  }
+  if (del) {
+    const n = notes.find(x => x.id === del.dataset.noteDelete); if (!n || !confirm(`Delete note: ${n.title}?`)) return;
+    try { await deleteDoc(doc(db, "notes", n.id)); }
+    catch (err) { message("noteStatus", `Could not delete note (${err.code || err.message}).`, "error"); }
+  }
+});
+
+// Resources: one shared document at /sharedResources/main.
+function setResourceEditMode(enabled) {
+  const owner = currentUser?.uid === RESOURCES_OWNER_UID;
+  editingSharedResources = !!enabled && owner;
+  $("sharedResourcesContent").contentEditable = editingSharedResources ? "true" : "false";
+  $("resourcesToolbar").hidden = !editingSharedResources;
+  $("resourceEditActions").hidden = !editingSharedResources;
+  $("editResourcesButton").hidden = !owner || editingSharedResources;
+  $("resourceAccessLabel").textContent = owner ? "Document owner" : "View only";
 }
-$("noteForm").addEventListener("submit",async e=>{
-  e.preventDefault();if(!currentUser)return;
-  const title=$("noteTitle").value.trim(),subject=$("noteSubject").value.trim(),content=$("noteContent").value.trim();
-  if(!title||!subject||!content)return message("noteStatus","Please complete the title, subject and note.");
-  const tags=$("noteTags").value.split(",").map(x=>x.trim()).filter(Boolean).slice(0,12);
-  const data={ownerUid:currentUser.uid,title,subject,content,tags,updatedAt:serverTimestamp()};
-  $("saveNoteButton").disabled=true;
-  try{if(editingNoteId)await updateDoc(doc(db,"notes",editingNoteId),data);else await addDoc(collection(db,"notes"),{...data,createdAt:serverTimestamp()});message("noteStatus",editingNoteId?"Note updated.":"Note saved.","success");resetNoteForm();}
-  catch(err){console.error(err);message("noteStatus",`Could not save note (${err.code||err.message}).`);}
-  finally{$("saveNoteButton").disabled=false;}
+function listenToResources() {
+  if (stopResourceListening) stopResourceListening();
+  stopResourceListening = onSnapshot(sharedResourcesRef, snap => {
+    const data = snap.exists() ? snap.data() : {};
+    sharedResourceHTML = data.contentHtml || data.content || "<h2>Welcome to the Study Resources Library</h2><p>The shared study document is ready for its owner to add resources.</p>";
+    if (!editingSharedResources) $("sharedResourcesContent").innerHTML = sanitizeRichHTML(sharedResourceHTML);
+    setResourceEditMode(editingSharedResources);
+  }, err => { console.error("Shared resources listener:", err); message("resourceStatus", `Could not load shared resources (${err.code || err.message}). Check the sharedResources Firestore rule.`, "error"); });
+}
+$("editResourcesButton").addEventListener("click", () => {
+  if (currentUser?.uid !== RESOURCES_OWNER_UID) return;
+  $("sharedResourcesContent").innerHTML = sanitizeRichHTML(sharedResourceHTML);
+  setResourceEditMode(true);
 });
-$("noteList").addEventListener("click",async e=>{
-  const edit=e.target.closest("[data-note-edit]"),del=e.target.closest("[data-note-delete]");
-  if(edit){const n=notes.find(x=>x.id===edit.dataset.noteEdit);if(!n)return;editingNoteId=n.id;$("noteTitle").value=n.title||"";$("noteSubject").value=n.subject||"";$("noteTags").value=(n.tags||[]).join(", ");$("noteContent").value=n.content||"";$("noteFormTitle").textContent="Edit note";$("saveNoteButton").textContent="Update note";$("cancelNoteEdit").hidden=false;$("noteForm").scrollIntoView({behavior:"smooth",block:"center"});}
-  if(del){const n=notes.find(x=>x.id===del.dataset.noteDelete);if(!n||!confirm(`Delete note: ${n.title}?`))return;try{await deleteDoc(doc(db,"notes",n.id));}catch(err){message("noteStatus",`Could not delete note (${err.code||err.message}).`);}}
+$("cancelResourcesButton").addEventListener("click", () => {
+  $("sharedResourcesContent").innerHTML = sanitizeRichHTML(sharedResourceHTML);
+  setResourceEditMode(false); message("resourceStatus", "Changes discarded.");
 });
-$("cancelNoteEdit").addEventListener("click",resetNoteForm);
-$("noteSearch").addEventListener("input",renderNotes);$("noteSubjectFilter").addEventListener("change",renderNotes);
-$("resourceForm").addEventListener("submit",async e=>{
-  e.preventDefault();if(!currentUser)return;
-  const title=$("resourceTitle").value.trim(),subject=$("resourceSubject").value.trim(),url=$("resourceUrl").value.trim();
-  if(!title||!subject||!url)return message("resourceStatus","Please complete the title, subject and URL.");
-  try{const parsed=new URL(url);if(!["http:","https:"].includes(parsed.protocol))throw new Error("Only http and https links are supported.");}catch(_){return message("resourceStatus","Enter a valid link beginning with https:// or http://.");}
-  const data={ownerUid:currentUser.uid,title,subject,type:$("resourceType").value,url,description:$("resourceDescription").value.trim(),updatedAt:serverTimestamp()};
-  $("saveResourceButton").disabled=true;
-  try{if(editingResourceId)await updateDoc(doc(db,"resources",editingResourceId),data);else await addDoc(collection(db,"resources"),{...data,createdAt:serverTimestamp()});message("resourceStatus",editingResourceId?"Resource updated.":"Resource saved.","success");resetResourceForm();}
-  catch(err){console.error(err);message("resourceStatus",`Could not save resource (${err.code||err.message}).`);}
-  finally{$("saveResourceButton").disabled=false;}
+$("saveResourcesButton").addEventListener("click", async () => {
+  if (currentUser?.uid !== RESOURCES_OWNER_UID) return message("resourceStatus", "You are not authorised to edit this document.", "error");
+  const contentHtml = sanitizeRichHTML($("sharedResourcesContent").innerHTML);
+  $("saveResourcesButton").disabled = true;
+  try {
+    await setDoc(sharedResourcesRef, { contentHtml, updatedAt: serverTimestamp(), updatedBy: currentUser.uid }, { merge: true });
+    sharedResourceHTML = contentHtml; setResourceEditMode(false);
+    $("sharedResourcesContent").innerHTML = sanitizeRichHTML(contentHtml);
+    message("resourceStatus", "Shared Resources document published.", "success");
+  } catch (err) { console.error(err); message("resourceStatus", `Could not publish changes (${err.code || err.message}).`, "error"); }
+  finally { $("saveResourcesButton").disabled = false; }
 });
-$("resourceList").addEventListener("click",async e=>{
-  const edit=e.target.closest("[data-resource-edit]"),del=e.target.closest("[data-resource-delete]");
-  if(edit){const r=resources.find(x=>x.id===edit.dataset.resourceEdit);if(!r)return;editingResourceId=r.id;$("resourceTitle").value=r.title||"";$("resourceSubject").value=r.subject||"";$("resourceType").value=r.type||"Other";$("resourceUrl").value=r.url||"";$("resourceDescription").value=r.description||"";$("resourceFormTitle").textContent="Edit resource";$("saveResourceButton").textContent="Update resource";$("cancelResourceEdit").hidden=false;$("resourceForm").scrollIntoView({behavior:"smooth",block:"center"});}
-  if(del){const r=resources.find(x=>x.id===del.dataset.resourceDelete);if(!r||!confirm(`Delete resource: ${r.title}?`))return;try{await deleteDoc(doc(db,"resources",r.id));}catch(err){message("resourceStatus",`Could not delete resource (${err.code||err.message}).`);}}
-});
-$("cancelResourceEdit").addEventListener("click",resetResourceForm);
-$("resourceSearch").addEventListener("input",renderResources);$("resourceSubjectFilter").addEventListener("change",renderResources);
 
 function showView(view) {
   ["dashboard", "studyLog", "planner", "analytics", "notes", "resources"].forEach(name => {
@@ -623,7 +714,7 @@ onAuthStateChanged(auth,async user => {
   currentUser = user;
   if (!user) {
     if (stopListening) stopListening();
-    stopListening = null; if (stopTaskListening) stopTaskListening(); stopTaskListening = null; if(stopNoteListening)stopNoteListening(); stopNoteListening=null; if(stopResourceListening)stopResourceListening(); stopResourceListening=null; logs = []; tasks = []; notes=[]; resources=[];
+    stopListening = null; if (stopTaskListening) stopTaskListening(); stopTaskListening = null; if(stopNoteListening)stopNoteListening(); stopNoteListening=null; if(stopResourceListening)stopResourceListening(); stopResourceListening=null; logs = []; tasks = []; notes=[]; resources=[]; sharedResourceHTML=""; editingSharedResources=false;
     $("appView").hidden = true; $("authView").hidden = false;
     return;
   }
@@ -638,7 +729,7 @@ onAuthStateChanged(auth,async user => {
     listenToLogs(user);
     listenToTasks(user);
     listenToNotes(user);
-    listenToResources(user);
+    listenToResources();
   } catch(error) {
     console.error("Firestore profile:",error);
     $("databaseStatus").textContent = `Database connection failed (${error.code || error.message}).`;

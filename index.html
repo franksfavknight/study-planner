@@ -31,9 +31,9 @@ textarea{width:100%;min-height:100px;resize:vertical;border:1px solid var(--line
 @media(max-width:760px){.notes-layout{grid-template-columns:1fr}.notes-editor{position:static}.library-filters{grid-template-columns:1fr}.main-nav{overflow-x:auto;white-space:nowrap}}
 
 </style>
-  <link rel="stylesheet" href="./style.css?v=20261217-notes-resources">
+  <link rel="stylesheet" href="./style.css?v=20261217-shared-doc">
   <link rel="stylesheet" href="./style.css?v=20261217-fix2">
-  <script type="module" src="./app.js?v=20261217-fix2"></script>
+  <script type="module" src="./app.js?v=20261217-notes-shared-resources"></script>
 </head>
 <body>
   <div class="shell">
@@ -129,48 +129,39 @@ textarea{width:100%;min-height:100px;resize:vertical;border:1px solid var(--line
 
 
       <section id="notesView" hidden>
-        <div class="section-title"><div><p class="eyebrow">YOUR PERSONAL KNOWLEDGE BASE</p><h2>Notes & Observations</h2><p class="muted">Keep revision notes, explanations and important observations in one place.</p></div></div>
-        <div class="notes-layout">
-          <section class="card notes-editor">
-            <p class="eyebrow">NOTE EDITOR</p><h3 id="noteFormTitle">Create a note</h3>
-            <form id="noteForm">
-              <label for="noteTitle">Title</label><input id="noteTitle" maxlength="140" placeholder="e.g. Consolidation – key concepts" required>
-              <label for="noteSubject">Subject / category</label><input id="noteSubject" maxlength="80" placeholder="e.g. Geotechnical Engineering" required>
-              <label for="noteTags">Tags (optional)</label><input id="noteTags" maxlength="160" placeholder="e.g. revision, important, formulae">
-              <label for="noteContent">Your notes</label><textarea id="noteContent" rows="9" maxlength="20000" placeholder="Write your notes and observations here…" required></textarea>
-              <div class="actions"><button id="saveNoteButton" class="primary" type="submit">Save note</button><button id="cancelNoteEdit" class="secondary" type="button" hidden>Cancel</button></div>
-              <p id="noteStatus" class="status" role="status"></p>
-            </form>
-          </section>
-          <section class="card">
-            <div class="panel-heading"><div><p class="eyebrow">SAVED NOTES</p><h3>My notes</h3></div><span id="noteCount" class="muted small">0 notes</span></div>
-            <div class="library-filters"><input id="noteSearch" placeholder="Search notes…" aria-label="Search notes"><select id="noteSubjectFilter" aria-label="Filter notes by subject"><option value="all">All subjects</option></select></div>
-            <div id="noteList" class="note-list"><div class="empty"><p class="muted">Your notes will appear here.</p></div></div>
-          </section>
-        </div>
+        <div class="section-title"><div><p class="eyebrow">YOUR PERSONAL KNOWLEDGE BASE</p><h2>Notes & Observations</h2><p class="muted">Private documents saved to your account.</p></div><button id="newNoteButton" class="primary" type="button">+ Create New Note</button></div>
+        <section id="notesListPage" class="card notes-list-page">
+          <div class="panel-heading"><div><p class="eyebrow">YOUR DOCUMENTS</p><h3>My Notes</h3></div><span id="noteCount" class="muted small">0 notes</span></div>
+          <input id="noteSearch" placeholder="Search notes…" aria-label="Search notes">
+          <div id="noteList" class="note-list"><div class="empty"><p class="muted">Your notes will appear here.</p></div></div>
+        </section>
+        <section id="noteEditorPage" class="card document-editor-page" hidden>
+          <div class="document-editor-heading"><div><p class="eyebrow">PRIVATE NOTE</p><h3 id="noteEditorHeading">Create a note</h3></div><button id="backToNotesButton" class="secondary" type="button">Back to Notes</button></div>
+          <label for="noteTitle">Title</label><input id="noteTitle" maxlength="140" placeholder="Enter a note title" required>
+          <label for="noteSubject">Subject / category</label><input id="noteSubject" maxlength="80" placeholder="e.g. Geotechnical Engineering" required>
+          <label for="noteTags">Tags (optional)</label><input id="noteTags" maxlength="300" placeholder="Revision, Important, Formulae">
+          <div class="rich-toolbar" data-editor="noteContent" aria-label="Note formatting">
+            <button type="button" data-command="bold"><b>B</b></button><button type="button" data-command="italic"><i>I</i></button><button type="button" data-command="underline"><u>U</u></button>
+            <button type="button" data-command="insertUnorderedList">• Bullets</button><button type="button" data-command="insertOrderedList">1. Numbering</button><button type="button" data-command="formatBlock" data-value="h2">Heading</button><button type="button" data-command="createLink">Add Link</button><button type="button" data-command="unlink">Remove Link</button>
+          </div>
+          <div id="noteContent" class="rich-editor" contenteditable="true" data-placeholder="Start writing your note…"></div>
+          <div class="actions"><button id="saveNoteButton" class="primary" type="button">Save Note</button><button id="cancelNoteButton" class="secondary" type="button">Cancel</button></div>
+          <p id="noteStatus" class="status" role="status"></p>
+        </section>
       </section>
 
       <section id="resourcesView" hidden>
-        <div class="section-title"><div><p class="eyebrow">YOUR STUDY MATERIALS</p><h2>Resources Library</h2><p class="muted">Save useful websites, PDFs, videos and other study references.</p></div></div>
-        <div class="notes-layout">
-          <section class="card">
-            <p class="eyebrow">ADD A RESOURCE</p><h3 id="resourceFormTitle">Save a resource</h3>
-            <form id="resourceForm">
-              <label for="resourceTitle">Resource title</label><input id="resourceTitle" maxlength="140" placeholder="e.g. Soil Mechanics lecture notes" required>
-              <label for="resourceSubject">Subject / category</label><input id="resourceSubject" maxlength="80" placeholder="e.g. Geotechnical Engineering" required>
-              <label for="resourceType">Resource type</label><select id="resourceType"><option>Website</option><option>PDF</option><option>Video</option><option>Book</option><option>Lecture</option><option>Other</option></select>
-              <label for="resourceUrl">Link (URL)</label><input id="resourceUrl" type="url" maxlength="2000" placeholder="https://…" required>
-              <label for="resourceDescription">Description (optional)</label><textarea id="resourceDescription" rows="4" maxlength="1000" placeholder="What is this resource useful for?"></textarea>
-              <div class="actions"><button id="saveResourceButton" class="primary" type="submit">Save resource</button><button id="cancelResourceEdit" class="secondary" type="button" hidden>Cancel</button></div>
-              <p id="resourceStatus" class="status" role="status"></p>
-            </form>
-          </section>
-          <section class="card">
-            <div class="panel-heading"><div><p class="eyebrow">YOUR COLLECTION</p><h3>Saved resources</h3></div><span id="resourceCount" class="muted small">0 resources</span></div>
-            <div class="library-filters"><input id="resourceSearch" placeholder="Search resources…" aria-label="Search resources"><select id="resourceSubjectFilter" aria-label="Filter resources by subject"><option value="all">All subjects</option></select></div>
-            <div id="resourceList" class="resource-list"><div class="empty"><p class="muted">Your resources will appear here.</p></div></div>
-          </section>
-        </div>
+        <div class="section-title"><div><p class="eyebrow">SHARED STUDY MATERIALS</p><h2>Resources Library</h2><p class="muted">One common document for the study group. Only its owner can make changes.</p></div><span id="resourceAccessLabel" class="muted small"></span></div>
+        <section class="card shared-resource-card">
+          <div class="document-editor-heading"><div><p class="eyebrow">SHARED DOCUMENT</p><h3>Study Resources</h3></div><button id="editResourcesButton" class="primary" type="button" hidden>Edit Document</button></div>
+          <div id="resourcesToolbar" class="rich-toolbar" data-editor="sharedResourcesContent" hidden aria-label="Resource formatting">
+            <button type="button" data-command="bold"><b>B</b></button><button type="button" data-command="italic"><i>I</i></button><button type="button" data-command="underline"><u>U</u></button>
+            <button type="button" data-command="insertUnorderedList">• Bullets</button><button type="button" data-command="insertOrderedList">1. Numbering</button><button type="button" data-command="formatBlock" data-value="h2">Heading</button><button type="button" data-command="createLink">Add Link</button><button type="button" data-command="unlink">Remove Link</button>
+          </div>
+          <div id="sharedResourcesContent" class="rich-editor shared-resource-content" contenteditable="false"><p class="muted">Loading shared resources…</p></div>
+          <div id="resourceEditActions" class="actions" hidden><button id="saveResourcesButton" class="primary" type="button">Publish Changes</button><button id="cancelResourcesButton" class="secondary" type="button">Cancel</button></div>
+          <p id="resourceStatus" class="status" role="status"></p>
+        </section>
       </section>
 
       <section id="analyticsView" hidden>
