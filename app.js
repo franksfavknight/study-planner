@@ -170,6 +170,7 @@ function renderDashboard(total) {
 function renderLogs() {
   const total = logs.reduce((sum, x) => sum + Number(x.durationMinutes || 0), 0);
   renderDashboard(total);
+  renderAnalytics();
   $("sessionCount").textContent = logs.length;
   $("totalStudyTime").textContent = durationText(total);
   const sorted = [...logs].sort((a,b) => (b.date || "").localeCompare(a.date || ""));
@@ -335,6 +336,7 @@ function renderPlans() {
   $("plannerActiveCount").textContent = `${active.length} active plans`;
   $("plannerDoneCount").textContent = `${completed.length} completed`;
   $("plannerOverdueCount").textContent = `${overdue.length} overdue`;
+  renderPlannerCalendar();
   const subjects = [...new Set(tasks.map(p=>(p.subject||"Unspecified").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
   const sf = $("planSubjectFilter"), prior = sf.value || "all";
   sf.innerHTML = '<option value="all">All subjects</option>'+subjects.map(s=>`<option value="${safe(s)}">${safe(s)}</option>`).join("");
@@ -356,6 +358,58 @@ function renderPlans() {
     return `<article class="plan-card ${isDone?'is-complete':''}" style="--plan-color:${subjectColor(p.subject)}"><div class="plan-card-head"><div><div class="plan-title">${safe(p.title)}</div><div class="plan-meta"><span class="subject-chip"><span class="subject-dot" style="--subject-color:${subjectColor(p.subject)}"></span>${safe(p.subject||'Unspecified')}</span><span>Deadline: ${safe(formatTaskDate(p.deadline))}</span></div></div><span class="deadline-badge ${badgeClass}">${badge}</span></div>${p.description?`<p class="plan-description">${safe(p.description)}</p>`:''}<div class="plan-progress-track"><div class="plan-progress-fill" style="width:${progress}%"></div></div><div class="plan-progress-label">${progress}% complete${subs.length?` · ${subs.filter(s=>s.completed).length}/${subs.length} subtasks`:''}</div>${checklist}<div class="plan-actions"><button class="link-btn" type="button" data-plan-edit="${safe(p.id)}">Edit</button><button class="link-btn danger" type="button" data-plan-delete="${safe(p.id)}">Delete</button></div></article>`;
   }).join("");
 }
+let calendarCursor = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+function dateKey(d) { return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; }
+function renderPlannerCalendar() {
+  const grid = $("plannerCalendarGrid"); if (!grid) return;
+  const year=calendarCursor.getFullYear(), month=calendarCursor.getMonth();
+  $("calendarMonthLabel").textContent=calendarCursor.toLocaleDateString(undefined,{month:"long",year:"numeric"});
+  const first=new Date(year,month,1), offset=(first.getDay()+6)%7, days=new Date(year,month+1,0).getDate();
+  const cells=[];
+  for(let i=0;i<offset;i++) cells.push('<div class="calendar-empty"></div>');
+  for(let day=1;day<=days;day++){
+    const key=dateKey(new Date(year,month,day));
+    const due=tasks.filter(p=>p.deadline===key);
+    const dots=due.slice(0,4).map(p=>`<i class="calendar-dot" style="--subject-color:${subjectColor(p.subject)}"></i>`).join("");
+    const today=key===localDate()?" today":"";
+    cells.push(`<button type="button" class="calendar-day${today}${due.length?' has-plans':''}" data-calendar-date="${key}" aria-label="${key}, ${due.length} deadlines"><span>${day}</span><span class="calendar-dots">${dots}</span>${due.length>4?`<small>+${due.length-4}</small>`:""}</button>`);
+  }
+  grid.innerHTML=cells.join("");
+}
+function showCalendarDate(key) {
+  const due=tasks.filter(p=>p.deadline===key);
+  const el=$("calendarDayDetails");
+  if(!due.length){el.textContent=`No plan deadlines on ${formatTaskDate(key)}.`;return;}
+  el.innerHTML=`<strong>${safe(formatTaskDate(key))}</strong><div class="calendar-plan-list">${due.map(p=>`<div class="calendar-plan-item"><i class="calendar-dot" style="--subject-color:${subjectColor(p.subject)}"></i><span><strong>${safe(p.title)}</strong><small>${safe(p.subject||"Unspecified")} · ${p.completed||planProgress(p)>=100?"Completed":"Due"}</small></span></div>`).join("")}</div>`;
+}
+function renderAnalytics() {
+  const totals=new Map();
+  logs.forEach(x=>{if(!x.date)return;totals.set(x.date,(totals.get(x.date)||0)+Math.max(0,Number(x.durationMinutes)||0));});
+  const keys=[...totals.keys()].sort();
+  const today=localDate();
+  let current=0, cursor=new Date(`${today}T00:00:00`);
+  if(!totals.has(today)) cursor.setDate(cursor.getDate()-1);
+  while(totals.has(dateKey(cursor))){current++;cursor.setDate(cursor.getDate()-1);}
+  let longest=0,run=0,prev=null;
+  keys.forEach(k=>{const d=new Date(`${k}T00:00:00`);if(prev){const diff=(d-prev)/86400000;run=diff===1?run+1:1;}else run=1;longest=Math.max(longest,run);prev=d;});
+  const total=logs.reduce((a,x)=>a+Math.max(0,Number(x.durationMinutes)||0),0);
+  $("analyticsStudyDays").textContent=totals.size;
+  $("analyticsTotalHours").textContent=durationText(total);
+  $("analyticsCurrentStreak").textContent=current;
+  $("analyticsLongestStreak").textContent=longest;
+  const end=new Date();end.setHours(0,0,0,0);const start=new Date(end);start.setDate(start.getDate()-363);start.setDate(start.getDate()-((start.getDay()+6)%7));
+  const weeks=[];for(let d=new Date(start);d<=end;d.setDate(d.getDate()+7)){const week=[];for(let r=0;r<7;r++){const day=new Date(d);day.setDate(day.getDate()+r);if(day>end){week.push(null);continue;}const key=dateKey(day),mins=totals.get(key)||0;const level=mins===0?0:mins<60?1:mins<120?2:mins<240?3:4;week.push({key,mins,level,label:day.toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"})});}weeks.push(week);}
+  const heat=$("activityHeatmap");
+  heat.innerHTML=weeks.map((week,i)=>`<div class="heat-week">${week.map((day,r)=>day?`<button type="button" class="heat-cell level-${day.level}" data-heat-date="${day.key}" title="${day.label}: ${durationText(day.mins)}" aria-label="${day.label}: ${durationText(day.mins)}"></button>`:'<span class="heat-cell heat-blank"></span>').join("")}</div>`).join("");
+  const subjects=new Map();logs.forEach(x=>{const name=(x.subject||"Unspecified").trim()||"Unspecified";subjects.set(name,(subjects.get(name)||0)+(Number(x.durationMinutes)||0));});
+  const sorted=[...subjects.entries()].sort((a,b)=>b[1]-a[1]);const sum=sorted.reduce((a,x)=>a+x[1],0);
+  $("analyticsSubjectBreakdown").innerHTML=sorted.length?sorted.map(([name,mins])=>`<div class="subject-row" style="${subjectStyle(name)}"><div class="subject-meta"><strong><span class="subject-dot"></span>${safe(name)}</strong><span>${safe(durationText(mins))}</span></div><div class="subject-track"><div class="subject-fill" style="width:${sum?mins/sum*100:0}%"></div></div></div>`).join(""):'<p class="muted">Log a study session to see your subject breakdown.</p>';
+}
+$("calendarPrev").addEventListener("click",()=>{calendarCursor.setMonth(calendarCursor.getMonth()-1);renderPlannerCalendar();});
+$("calendarNext").addEventListener("click",()=>{calendarCursor.setMonth(calendarCursor.getMonth()+1);renderPlannerCalendar();});
+$("plannerCalendarGrid").addEventListener("click",e=>{const b=e.target.closest("[data-calendar-date]");if(b)showCalendarDate(b.dataset.calendarDate);});
+$("activityHeatmap").addEventListener("click",e=>{const b=e.target.closest("[data-heat-date]");if(!b)return;const key=b.dataset.heatDate,dayLogs=logs.filter(x=>x.date===key),mins=dayLogs.reduce((a,x)=>a+(Number(x.durationMinutes)||0),0);$("activityDayDetails").innerHTML=`<strong>${safe(formatTaskDate(key))}</strong> · ${safe(durationText(mins))}${dayLogs.length?`<div class="heat-day-sessions">${dayLogs.map(x=>`<div>${safe(x.subject||"Study session")} — ${safe(x.topic||x.studyType||"Session")} · ${safe(durationText(Number(x.durationMinutes)||0))}</div>`).join("")}</div>`:'<div>No study sessions recorded.</div>'}`;});
+
 function listenToTasks(user) {
   if (stopTaskListening) stopTaskListening();
   const q=query(collection(db,"tasks"),where("ownerUid","==",user.uid));
@@ -399,12 +453,13 @@ $("planList").addEventListener("change",async e=>{
 });
 
 function showView(view) {
-  ["dashboard", "studyLog", "planner"].forEach(name => {
+  ["dashboard", "studyLog", "planner", "analytics"].forEach(name => {
     const section = $(`${name}View`);
     if (section) section.hidden = name !== view;
   });
   document.querySelectorAll("[data-view]").forEach(button => button.classList.toggle("active", button.dataset.view === view));
   if (view === "planner") renderPlans();
+  if (view === "analytics") renderAnalytics();
 }
 document.querySelectorAll("[data-view], [data-go]").forEach(button => button.addEventListener("click", () => showView(button.dataset.view || button.dataset.go)));
 
