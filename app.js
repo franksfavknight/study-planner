@@ -417,6 +417,59 @@ function normalizeStudyDate(value) {
   }
   return "";
 }
+
+function renderActivityHeatmap(totals) {
+  const months = Number($("heatmapPeriod")?.value || 1);
+  const end = new Date(); end.setHours(0,0,0,0);
+  const start = new Date(end); start.setMonth(start.getMonth() - months); start.setDate(start.getDate() + 1);
+  const weeks = [];
+  let week = Array((start.getDay()+6)%7).fill(null);
+  for (let d = new Date(start); d <= end; d.setDate(d.getDate()+1)) {
+    const day = new Date(d), key = dateKey(day), mins = totals.get(key) || 0;
+    const hours = mins / 60;
+    const level = mins <= 0 ? 0 : hours < 4 ? 1 : hours < 6 ? 2 : hours < 8 ? 3 : 4;
+    const colors = ["#ebedf0", "#c6e48b", "#7bc96f", "#239a3b", "#196127"];
+    week.push({key, mins, level, color:colors[level], label:day.toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"})});
+    if (day.getDay() === 0) { weeks.push(week); week = []; }
+  }
+  if (week.length) { while (week.length < 7) week.push(null); weeks.push(week); }
+  $("activityHeatmap").innerHTML = weeks.map(days => `<div class="heat-week">${days.map(day => day
+    ? `<button type="button" class="heat-cell level-${day.level}" data-heat-date="${day.key}" style="background-color:${day.color}!important" title="${day.label}: ${durationText(day.mins)}" aria-label="${day.label}: ${durationText(day.mins)}"></button>`
+    : '<span class="heat-cell heat-blank"></span>').join("")}</div>`).join("");
+}
+
+function renderAnalyticsActivityBars(totals) {
+  const mode = $("activityBarsPeriod")?.value || "monthly";
+  const now = new Date(); now.setHours(0,0,0,0);
+  const bars = [];
+  if (mode === "monthly") {
+    const first = new Date(now.getFullYear(), now.getMonth(), 1);
+    const count = Math.ceil(new Date(now.getFullYear(), now.getMonth()+1, 0).getDate()/7);
+    for (let i=0; i<count; i++) {
+      const from = new Date(first); from.setDate(i*7+1);
+      const to = new Date(first); to.setDate(Math.min((i+1)*7, new Date(now.getFullYear(),now.getMonth()+1,0).getDate()));
+      let mins = 0;
+      for (let d=new Date(from); d<=to && d<=now; d.setDate(d.getDate()+1)) mins += totals.get(dateKey(d)) || 0;
+      bars.push({label:`W${i+1}`, detail:`Week ${i+1}`, minutes:mins});
+    }
+    $("activityBarsTitle").textContent = `Monthly activity · ${now.toLocaleDateString(undefined,{month:"long",year:"numeric"})}`;
+  } else {
+    for (let i=11; i>=0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth()-i, 1);
+      const last = new Date(d.getFullYear(),d.getMonth()+1,0);
+      let mins = 0;
+      for (let day=new Date(d); day<=last && day<=now; day.setDate(day.getDate()+1)) mins += totals.get(dateKey(day)) || 0;
+      bars.push({label:d.toLocaleDateString(undefined,{month:"short"}), detail:d.toLocaleDateString(undefined,{month:"long",year:"numeric"}), minutes:mins});
+    }
+    $("activityBarsTitle").textContent = "Yearly activity · past 12 months";
+  }
+  const max = Math.max(60,...bars.map(b=>b.minutes));
+  $("analyticsActivityChart").innerHTML = bars.map(b => {
+    const height = Math.max(b.minutes ? 5 : 2, Math.round(b.minutes/max*100));
+    return `<div class="day-column"><span class="bar-value">${b.minutes ? safe(durationText(b.minutes)) : ""}</span><div class="bar-track"><div class="bar-fill" style="height:${height}%" title="${safe(b.detail)}: ${safe(durationText(b.minutes))}"></div></div><span class="day-label">${safe(b.label)}</span></div>`;
+  }).join("");
+}
+
 function renderAnalytics() {
   const totals = new Map();
   const logsByDay = new Map();
@@ -445,29 +498,8 @@ function renderAnalytics() {
   $("analyticsCurrentStreak").textContent = current;
   $("analyticsLongestStreak").textContent = longest;
 
-  const end = new Date(); end.setHours(0,0,0,0);
-  const start = new Date(end); start.setDate(start.getDate() - 363); start.setDate(start.getDate() - ((start.getDay()+6)%7));
-  const weeks = [];
-  for (let d = new Date(start); d <= end; d.setDate(d.getDate()+7)) {
-    const week = [];
-    for (let r=0; r<7; r++) {
-      const day = new Date(d); day.setDate(day.getDate()+r);
-      if (day > end) { week.push(null); continue; }
-      const key = dateKey(day), mins = totals.get(key) || 0;
-      // Heatmap thresholds are based on total study hours logged per day:
-      // 0 h = grey; >0 to <4 h = light green; 4 to <6 h = green;
-      // 6 to <8 h = dark green; 8+ h = darkest green.
-      const hours = mins / 60;
-      const level = mins <= 0 ? 0 : hours < 4 ? 1 : hours < 6 ? 2 : hours < 8 ? 3 : 4;
-      const colors = ["#ebedf0", "#c6e48b", "#7bc96f", "#239a3b", "#196127"];
-      week.push({key, mins, level, color:colors[level], label:day.toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"})});
-    }
-    weeks.push(week);
-  }
-  const heat = $("activityHeatmap");
-  heat.innerHTML = weeks.map(week => `<div class="heat-week">${week.map(day => day
-    ? `<button type="button" class="heat-cell level-${day.level}" data-heat-date="${day.key}" style="background-color:${day.color}!important" title="${day.label}: ${durationText(day.mins)}" aria-label="${day.label}: ${durationText(day.mins)}"></button>`
-    : '<span class="heat-cell heat-blank"></span>').join("")}</div>`).join("");
+  renderActivityHeatmap(totals);
+  renderAnalyticsActivityBars(totals);
 
   const subjects = new Map();
   logs.forEach(x => { const name=(x.subject||"Unspecified").trim()||"Unspecified"; subjects.set(name,(subjects.get(name)||0)+(Number(x.durationMinutes)||0)); });
@@ -477,6 +509,8 @@ function renderAnalytics() {
 $("calendarPrev").addEventListener("click",()=>{calendarCursor.setMonth(calendarCursor.getMonth()-1);renderPlannerCalendar();});
 $("calendarNext").addEventListener("click",()=>{calendarCursor.setMonth(calendarCursor.getMonth()+1);renderPlannerCalendar();});
 $("plannerCalendarGrid").addEventListener("click",e=>{const b=e.target.closest("[data-calendar-date]");if(b)showCalendarDate(b.dataset.calendarDate);});
+$("heatmapPeriod").addEventListener("change",()=>{const totals=new Map();logs.forEach(x=>{const k=normalizeStudyDate(x.date);if(k)totals.set(k,(totals.get(k)||0)+Math.max(0,Number(x.durationMinutes)||0));});renderActivityHeatmap(totals);$("activityDayDetails").textContent="Select a day to see its study sessions and total time.";});
+$("activityBarsPeriod").addEventListener("change",()=>{const totals=new Map();logs.forEach(x=>{const k=normalizeStudyDate(x.date);if(k)totals.set(k,(totals.get(k)||0)+Math.max(0,Number(x.durationMinutes)||0));});renderAnalyticsActivityBars(totals);});
 $("activityHeatmap").addEventListener("click",e=>{const b=e.target.closest("[data-heat-date]");if(!b)return;const key=b.dataset.heatDate,dayLogs=logs.filter(x=>normalizeStudyDate(x.date)===key),mins=dayLogs.reduce((a,x)=>a+(Number(x.durationMinutes)||0),0);$("activityDayDetails").innerHTML=`<strong>${safe(formatTaskDate(key))}</strong> · ${safe(durationText(mins))}${dayLogs.length?`<div class="heat-day-sessions">${dayLogs.map(x=>`<div>${safe(x.subject||"Study session")} — ${safe(x.topic||x.studyType||"Session")} · ${safe(durationText(Number(x.durationMinutes)||0))}</div>`).join("")}</div>`:'<div>No study sessions recorded.</div>'}`;});
 
 function listenToTasks(user) {

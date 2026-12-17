@@ -31,8 +31,8 @@ textarea{width:100%;min-height:100px;resize:vertical;border:1px solid var(--line
 @media(max-width:760px){.notes-layout{grid-template-columns:1fr}.notes-editor{position:static}.library-filters{grid-template-columns:1fr}.main-nav{overflow-x:auto;white-space:nowrap}}
 
 </style>
-  <link rel="stylesheet" href="./style.css?v=20261217-mobile">
-  <script type="module" src="./app.js?v=20261217-notes-shared-resources"></script>
+  <link rel="stylesheet" href="./style.css?v=20261217-analytics-periods">
+  <script type="module" src="./app.js?v=20261217-analytics-periods"></script>
 </head>
 <body>
   <div class="shell">
@@ -176,11 +176,12 @@ textarea{width:100%;min-height:100px;resize:vertical;border:1px solid var(--line
           <article class="card dash-stat"><span>Current streak</span><strong id="analyticsCurrentStreak">0</strong><small>Consecutive days up to today</small></article>
           <article class="card dash-stat"><span>Longest streak</span><strong id="analyticsLongestStreak">0</strong><small>Consecutive study days</small></article>
         </div>
-        <section class="card dash-panel heatmap-panel"><div class="panel-heading"><div><p class="eyebrow">LAST 12 MONTHS</p><h3>Daily activity</h3></div><span class="muted small">Study minutes per day</span></div>
+        <section class="card dash-panel heatmap-panel"><div class="panel-heading analytics-panel-heading"><div><p class="eyebrow">STUDY CONSISTENCY</p><h3>Daily activity</h3></div><select id="heatmapPeriod" class="analytics-period" aria-label="Heatmap period"><option value="1" selected>Past month</option><option value="6">Past six months</option><option value="12">Past year</option></select></div>
           <div class="heatmap-scroll"><div id="activityHeatmap" class="activity-heatmap" aria-label="Daily study activity heatmap"></div></div>
           <div class="heatmap-legend"><span class="muted small">Less</span><i class="heat-level level-0"></i><i class="heat-level level-1"></i><i class="heat-level level-2"></i><i class="heat-level level-3"></i><i class="heat-level level-4"></i><span class="muted small">More</span></div>
           <div id="activityDayDetails" class="calendar-day-details muted small">Select a day to see its study sessions and total time.</div>
         </section>
+        <section class="card dash-panel"><div class="panel-heading analytics-panel-heading"><div><p class="eyebrow">STUDY TIME TRENDS</p><h3 id="activityBarsTitle">Monthly activity</h3></div><select id="activityBarsPeriod" class="analytics-period" aria-label="Activity chart period"><option value="monthly" selected>Monthly · weeks</option><option value="yearly">Yearly · months</option></select></div><div id="analyticsActivityChart" class="weekly-chart analytics-bars" aria-label="Study activity bar chart"></div></section>
         <section class="card dash-panel"><div class="panel-heading"><div><p class="eyebrow">SUBJECT DISTRIBUTION</p><h3>Time by subject</h3></div></div><div id="analyticsSubjectBreakdown" class="subject-breakdown"><p class="muted">Your subject summary will appear here.</p></div></section>
       </section>
 

@@ -190,3 +190,19 @@ textarea{width:100%;min-height:100px;resize:vertical;border:1px solid var(--line
   input, select, textarea { font-size: 16px; }
   .primary, .secondary { min-height: 42px; }
 }
+
+/* Analytics period controls and responsive activity bars */
+.analytics-panel-heading{align-items:center}
+.analytics-period{width:auto;min-width:145px;margin:0;font-size:12px}
+.analytics-bars{grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.analytics-bars .bar-track{width:min(34px,72%)}
+.analytics-bars .bar-value{font-size:9px;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.analytics-bars .day-label{font-size:10px;white-space:nowrap}
+@media(max-width:520px){
+  .analytics-panel-heading{align-items:flex-start;flex-direction:column}
+  .analytics-period{width:100%;max-width:none}
+  .analytics-bars{gap:5px;grid-template-columns:repeat(5,minmax(0,1fr))}
+  .analytics-bars .bar-track{width:22px}
+  .analytics-bars .bar-value{font-size:8px}
+  .analytics-bars .day-label{font-size:9px}
+}
