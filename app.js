@@ -397,33 +397,77 @@ function showCalendarDate(key) {
   if(!due.length){el.textContent=`No plan deadlines on ${formatTaskDate(key)}.`;return;}
   el.innerHTML=`<strong>${safe(formatTaskDate(key))}</strong><div class="calendar-plan-list">${due.map(p=>`<div class="calendar-plan-item"><i class="calendar-dot" style="--subject-color:${subjectColor(p.subject)}"></i><span><strong>${safe(p.title)}</strong><small>${safe(p.subject||"Unspecified")} · ${p.completed||planProgress(p)>=100?"Completed":"Due"}</small></span></div>`).join("")}</div>`;
 }
+function normalizeStudyDate(value) {
+  if (!value) return "";
+  if (typeof value === "string") {
+    const match = value.match(/^(\d{4}-\d{2}-\d{2})/);
+    if (match) return match[1];
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? "" : dateKey(new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate()));
+  }
+  if (value && typeof value.toDate === "function") {
+    const parsed = value.toDate();
+    return dateKey(new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate()));
+  }
+  return "";
+}
 function renderAnalytics() {
-  const totals=new Map();
-  logs.forEach(x=>{if(!x.date)return;totals.set(x.date,(totals.get(x.date)||0)+Math.max(0,Number(x.durationMinutes)||0));});
-  const keys=[...totals.keys()].sort();
-  const today=localDate();
-  let current=0, cursor=new Date(`${today}T00:00:00`);
-  if(!totals.has(today)) cursor.setDate(cursor.getDate()-1);
-  while(totals.has(dateKey(cursor))){current++;cursor.setDate(cursor.getDate()-1);}
-  let longest=0,run=0,prev=null;
-  keys.forEach(k=>{const d=new Date(`${k}T00:00:00`);if(prev){const diff=(d-prev)/86400000;run=diff===1?run+1:1;}else run=1;longest=Math.max(longest,run);prev=d;});
-  const total=logs.reduce((a,x)=>a+Math.max(0,Number(x.durationMinutes)||0),0);
-  $("analyticsStudyDays").textContent=totals.size;
-  $("analyticsTotalHours").textContent=durationText(total);
-  $("analyticsCurrentStreak").textContent=current;
-  $("analyticsLongestStreak").textContent=longest;
-  const end=new Date();end.setHours(0,0,0,0);const start=new Date(end);start.setDate(start.getDate()-363);start.setDate(start.getDate()-((start.getDay()+6)%7));
-  const weeks=[];for(let d=new Date(start);d<=end;d.setDate(d.getDate()+7)){const week=[];for(let r=0;r<7;r++){const day=new Date(d);day.setDate(day.getDate()+r);if(day>end){week.push(null);continue;}const key=dateKey(day),mins=totals.get(key)||0;const level=mins===0?0:mins<60?1:mins<120?2:mins<240?3:4;week.push({key,mins,level,label:day.toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"})});}weeks.push(week);}
-  const heat=$("activityHeatmap");
-  heat.innerHTML=weeks.map((week,i)=>`<div class="heat-week">${week.map((day,r)=>day?`<button type="button" class="heat-cell heat-level level-${day.level}" data-heat-date="${day.key}" title="${day.label}: ${durationText(day.mins)}" aria-label="${day.label}: ${durationText(day.mins)}"></button>`:'<span class="heat-cell heat-blank"></span>').join("")}</div>`).join("");
-  const subjects=new Map();logs.forEach(x=>{const name=(x.subject||"Unspecified").trim()||"Unspecified";subjects.set(name,(subjects.get(name)||0)+(Number(x.durationMinutes)||0));});
-  const sorted=[...subjects.entries()].sort((a,b)=>b[1]-a[1]);const sum=sorted.reduce((a,x)=>a+x[1],0);
-  $("analyticsSubjectBreakdown").innerHTML=sorted.length?sorted.map(([name,mins])=>`<div class="subject-row" style="${subjectStyle(name)}"><div class="subject-meta"><strong><span class="subject-dot"></span>${safe(name)}</strong><span>${safe(durationText(mins))}</span></div><div class="subject-track"><div class="subject-fill" style="width:${sum?mins/sum*100:0}%"></div></div></div>`).join(""):'<p class="muted">Log a study session to see your subject breakdown.</p>';
+  const totals = new Map();
+  const logsByDay = new Map();
+  logs.forEach(x => {
+    const key = normalizeStudyDate(x.date);
+    const mins = Math.max(0, Number(x.durationMinutes) || 0);
+    if (!key) return;
+    totals.set(key, (totals.get(key) || 0) + mins);
+    if (!logsByDay.has(key)) logsByDay.set(key, []);
+    logsByDay.get(key).push(x);
+  });
+  const activeKeys = [...totals.entries()].filter(([,mins]) => mins > 0).map(([key]) => key).sort();
+  const today = localDate();
+  let current = 0, cursor = new Date(`${today}T00:00:00`);
+  if (!totals.has(today) || totals.get(today) <= 0) cursor.setDate(cursor.getDate() - 1);
+  while ((totals.get(dateKey(cursor)) || 0) > 0) { current++; cursor.setDate(cursor.getDate() - 1); }
+  let longest = 0, run = 0, prev = null;
+  activeKeys.forEach(k => {
+    const d = new Date(`${k}T00:00:00`);
+    run = prev && (d - prev) / 86400000 === 1 ? run + 1 : 1;
+    longest = Math.max(longest, run); prev = d;
+  });
+  const total = logs.reduce((a,x) => a + Math.max(0, Number(x.durationMinutes) || 0), 0);
+  $("analyticsStudyDays").textContent = activeKeys.length;
+  $("analyticsTotalHours").textContent = durationText(total);
+  $("analyticsCurrentStreak").textContent = current;
+  $("analyticsLongestStreak").textContent = longest;
+
+  const end = new Date(); end.setHours(0,0,0,0);
+  const start = new Date(end); start.setDate(start.getDate() - 363); start.setDate(start.getDate() - ((start.getDay()+6)%7));
+  const weeks = [];
+  for (let d = new Date(start); d <= end; d.setDate(d.getDate()+7)) {
+    const week = [];
+    for (let r=0; r<7; r++) {
+      const day = new Date(d); day.setDate(day.getDate()+r);
+      if (day > end) { week.push(null); continue; }
+      const key = dateKey(day), mins = totals.get(key) || 0;
+      const level = mins <= 0 ? 0 : mins < 60 ? 1 : mins < 120 ? 2 : mins < 240 ? 3 : 4;
+      const colors = ["#ebedf0", "#c6e48b", "#7bc96f", "#239a3b", "#196127"];
+      week.push({key, mins, level, color:colors[level], label:day.toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"})});
+    }
+    weeks.push(week);
+  }
+  const heat = $("activityHeatmap");
+  heat.innerHTML = weeks.map(week => `<div class="heat-week">${week.map(day => day
+    ? `<button type="button" class="heat-cell level-${day.level}" data-heat-date="${day.key}" style="background-color:${day.color}!important" title="${day.label}: ${durationText(day.mins)}" aria-label="${day.label}: ${durationText(day.mins)}"></button>`
+    : '<span class="heat-cell heat-blank"></span>').join("")}</div>`).join("");
+
+  const subjects = new Map();
+  logs.forEach(x => { const name=(x.subject||"Unspecified").trim()||"Unspecified"; subjects.set(name,(subjects.get(name)||0)+(Number(x.durationMinutes)||0)); });
+  const sorted=[...subjects.entries()].sort((a,b)=>b[1]-a[1]), sum=sorted.reduce((a,x)=>a+x[1],0);
+  $("analyticsSubjectBreakdown").innerHTML = sorted.length ? sorted.map(([name,mins]) => `<div class="subject-row" style="${subjectStyle(name)}"><div class="subject-meta"><strong><span class="subject-dot"></span>${safe(name)}</strong><span>${safe(durationText(mins))}</span></div><div class="subject-track"><div class="subject-fill" style="width:${sum?mins/sum*100:0}%"></div></div></div>`).join("") : '<p class="muted">Log a study session to see your subject breakdown.</p>';
 }
 $("calendarPrev").addEventListener("click",()=>{calendarCursor.setMonth(calendarCursor.getMonth()-1);renderPlannerCalendar();});
 $("calendarNext").addEventListener("click",()=>{calendarCursor.setMonth(calendarCursor.getMonth()+1);renderPlannerCalendar();});
 $("plannerCalendarGrid").addEventListener("click",e=>{const b=e.target.closest("[data-calendar-date]");if(b)showCalendarDate(b.dataset.calendarDate);});
-$("activityHeatmap").addEventListener("click",e=>{const b=e.target.closest("[data-heat-date]");if(!b)return;const key=b.dataset.heatDate,dayLogs=logs.filter(x=>x.date===key),mins=dayLogs.reduce((a,x)=>a+(Number(x.durationMinutes)||0),0);$("activityDayDetails").innerHTML=`<strong>${safe(formatTaskDate(key))}</strong> · ${safe(durationText(mins))}${dayLogs.length?`<div class="heat-day-sessions">${dayLogs.map(x=>`<div>${safe(x.subject||"Study session")} — ${safe(x.topic||x.studyType||"Session")} · ${safe(durationText(Number(x.durationMinutes)||0))}</div>`).join("")}</div>`:'<div>No study sessions recorded.</div>'}`;});
+$("activityHeatmap").addEventListener("click",e=>{const b=e.target.closest("[data-heat-date]");if(!b)return;const key=b.dataset.heatDate,dayLogs=logs.filter(x=>normalizeStudyDate(x.date)===key),mins=dayLogs.reduce((a,x)=>a+(Number(x.durationMinutes)||0),0);$("activityDayDetails").innerHTML=`<strong>${safe(formatTaskDate(key))}</strong> · ${safe(durationText(mins))}${dayLogs.length?`<div class="heat-day-sessions">${dayLogs.map(x=>`<div>${safe(x.subject||"Study session")} — ${safe(x.topic||x.studyType||"Session")} · ${safe(durationText(Number(x.durationMinutes)||0))}</div>`).join("")}</div>`:'<div>No study sessions recorded.</div>'}`;});
 
 function listenToTasks(user) {
   if (stopTaskListening) stopTaskListening();
