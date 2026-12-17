@@ -81,22 +81,26 @@
       </section>
 
       <section id="plannerView" hidden>
-        <div class="section-title"><div><p class="eyebrow">PLAN YOUR STUDY TIME</p><h2>Planner</h2><p class="muted">Organise upcoming study tasks and keep track of what you complete.</p></div></div>
-        <div class="planner-counts"><span class="planner-count" id="plannerOpenCount">0 open tasks</span><span class="planner-count" id="plannerDoneCount">0 completed</span><span class="planner-count" id="plannerOverdueCount">0 overdue</span></div>
+        <div class="section-title"><div><p class="eyebrow">DEADLINES & MILESTONES</p><h2>Planner</h2><p class="muted">Create a plan, set its deadline and track the days remaining.</p></div></div>
+        <div class="planner-counts"><span class="planner-count" id="plannerActiveCount">0 active plans</span><span class="planner-count" id="plannerDoneCount">0 completed</span><span class="planner-count" id="plannerOverdueCount">0 overdue</span></div>
         <div class="planner-layout">
-          <section class="card planner-form"><p class="eyebrow">TASK DETAILS</p><h3 id="taskFormTitle">Add a study task</h3>
-            <form id="taskForm"><div class="form-grid">
-              <div class="wide"><label for="taskTitle">Task</label><input id="taskTitle" maxlength="120" placeholder="e.g. Revise consolidation" required></div>
-              <div><label for="taskSubject">Subject</label><input id="taskSubject" maxlength="80" placeholder="e.g. Geotechnical" required></div>
-              <div><label for="taskTopic">Topic (optional)</label><input id="taskTopic" maxlength="100" placeholder="e.g. Oedometer test"></div>
-              <div><label for="taskDate">Date</label><input id="taskDate" type="date" required></div>
-              <div><label for="taskTime">Start time (optional)</label><input id="taskTime" type="time"></div>
-              <div class="wide"><label for="taskDuration">Estimated duration (minutes)</label><input id="taskDuration" type="number" min="1" max="1440" value="60" required></div>
-            </div><div class="actions"><button id="saveTaskButton" class="primary" type="submit">Add task</button><button id="cancelTaskEdit" class="secondary" type="button" hidden>Cancel</button></div><p id="taskStatus" class="status" role="status"></p></form>
+          <section class="card planner-form"><p class="eyebrow">PLAN DETAILS</p><h3 id="planFormTitle">Create a new plan</h3>
+            <form id="planForm"><div class="form-grid">
+              <div class="wide"><label for="planTitle">Plan / task title</label><input id="planTitle" maxlength="140" placeholder="e.g. Complete Geotechnical Engineering" required></div>
+              <div><label for="planSubject">Subject / category</label><input id="planSubject" maxlength="80" placeholder="e.g. Geotechnical Engineering" required></div>
+              <div><label for="planDeadline">Deadline</label><input id="planDeadline" type="date" required></div>
+              <div class="wide"><label for="planDescription">Description (optional)</label><input id="planDescription" maxlength="300" placeholder="What do you want to accomplish?"></div>
+              <div class="wide"><label for="planManualProgress">Progress without subtasks (%)</label><input id="planManualProgress" type="number" min="0" max="100" step="1" value="0"><small class="muted">If you add subtasks, progress is calculated automatically instead.</small></div>
+            </div>
+            <div class="subtask-editor"><div class="panel-heading"><div><p class="eyebrow">OPTIONAL CHECKLIST</p><h3>Subtasks</h3></div></div>
+              <div class="subtask-add-row"><input id="newSubtaskTitle" maxlength="120" placeholder="Add a subtask, e.g. Consolidation"><button id="addSubtaskButton" class="secondary" type="button">Add</button></div>
+              <ul id="draftSubtaskList" class="draft-subtask-list"><li class="muted small">No subtasks added yet.</li></ul>
+            </div>
+            <div class="actions"><button id="savePlanButton" class="primary" type="submit">Save plan</button><button id="cancelPlanEdit" class="secondary" type="button" hidden>Cancel</button></div><p id="planStatus" class="status" role="status"></p></form>
           </section>
-          <section class="card"><div class="panel-heading"><div><p class="eyebrow">YOUR SCHEDULE</p><h3>Study tasks</h3></div></div>
-            <div class="planner-toolbar"><select id="taskFilter" aria-label="Filter tasks"><option value="all">All tasks</option><option value="upcoming">Upcoming</option><option value="overdue">Overdue</option><option value="completed">Completed</option></select><select id="taskSubjectFilter" aria-label="Filter by subject"><option value="all">All subjects</option></select></div>
-            <div id="taskList" class="task-list"><div class="empty"><p class="muted">Your planned tasks will appear here.</p></div></div>
+          <section class="card"><div class="panel-heading"><div><p class="eyebrow">YOUR GOALS</p><h3>My plans</h3></div></div>
+            <div class="planner-toolbar"><select id="planFilter" aria-label="Filter plans"><option value="all">All plans</option><option value="active">Active</option><option value="overdue">Overdue</option><option value="completed">Completed</option></select><select id="planSubjectFilter" aria-label="Filter by subject"><option value="all">All subjects</option></select></div>
+            <div id="planList" class="task-list"><div class="empty"><p class="muted">Your plans will appear here.</p></div></div>
           </section>
         </div>
       </section>
